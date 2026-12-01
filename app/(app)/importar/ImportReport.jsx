@@ -407,6 +407,12 @@ export default function ImportReport({ report, paises = [], onReset }) {
             tributos={tributos}
             esCourier={esCourier}
           />
+          {!esCourier && (
+            <p className="font-body text-[11px] text-ink-subtle leading-relaxed mt-4">
+              Estimación con IVA del 21% para todas las posiciones (los bienes al 10,5% todavía no se distinguen)
+              {['BRA', 'PRY', 'URY'].includes(meta.origen) ? ' y sin modelar el arancel intrazona Mercosur.' : '.'}
+            </p>
+          )}
           {esCourier && base.flete_usd_kg && (
             <p className="font-body text-[11px] text-ink-subtle leading-relaxed mt-4">
               Envío estimado a USD {base.flete_usd_kg}/kg (tarifa de consolidador puerta a puerta). El valor real lo define el operador (DHL, FedEx, etc.).
@@ -514,7 +520,9 @@ export default function ImportReport({ report, paises = [], onReset }) {
             </div>
           ) : (
             <p className="font-body text-sm text-on-surface-variant">
-              No hay preferencia arancelaria para este origen. Otros orígenes con acuerdo podrían bajar el costo.
+              {prefs.datos_disponibles === false
+                ? 'Todavía no tenemos cargadas las preferencias arancelarias por producto: este costo usa el arancel general. Consultá con un despachante si este origen tiene un acuerdo que lo reduzca.'
+                : 'No hay preferencia arancelaria para este origen. Otros orígenes con acuerdo podrían bajar el costo.'}
             </p>
           )}
 

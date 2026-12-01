@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { createClient as createServiceClient } from '@supabase/supabase-js'
 import { getPlanConfig } from '@/lib/plans-config'
 import { CURRENCIES } from '@/lib/constants'
 import { normalizarCodigoNCM } from '@/lib/ncm-lookup'
@@ -92,8 +93,14 @@ export async function POST(request) {
     return NextResponse.json({ error: `NCM "${ncm_code}" no encontrado en la nomenclatura` }, { status: 400 })
   }
 
-  // Insertar — user_id se fuerza desde el servidor (nunca del body)
-  const { data, error: insertError } = await supabase
+  // Insertar con service role: los clientes no tienen INSERT en user_products (así no se
+  // saltean el límite del plan). Ya pasaron auth + límite; user_id sale de la sesión, nunca del body.
+  const svc = createServiceClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL,
+    process.env.SUPABASE_SERVICE_ROLE_KEY,
+    { auth: { persistSession: false, autoRefreshToken: false } }
+  )
+  const { data, error: insertError } = await svc
     .from('user_products')
     .insert({
       user_id:             user.id,

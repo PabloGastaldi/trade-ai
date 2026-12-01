@@ -11,7 +11,10 @@
     "test:watch": "vitest",
     "test:eval": "node scripts/test-runner.js",
     "test:eval:dry": "node scripts/test-runner.js --dry-run",
-    "pre-deploy": "node scripts/pre-deploy-check.js"
+    "pre-deploy": "node scripts/pre-deploy-check.js",
+    "db:build-seeds": "node scripts/db/build-seeds.js",
+    "db:load": "psql \"$DATABASE_URL\" -v ON_ERROR_STOP=1 -f scripts/db/load.sql",
+    "db:smoke": "psql \"$DATABASE_URL\" -v ON_ERROR_STOP=1 -f scripts/db/smoke-test.sql"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.78.0",

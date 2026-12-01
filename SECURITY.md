@@ -11,7 +11,7 @@ Próxima revisión recomendada: antes del deploy a producción y cada 6 meses.
 |---|---------|--------|-------|
 | 1 | API keys en variables de entorno | ✅ OK | Verificado — cero hardcoded |
 | 2 | .env.local en .gitignore | ✅ OK | `.env*.local` en línea 29 |
-| 3 | RLS en todas las tablas Supabase | ⚠️ EJECUTAR SQL | Script listo: `scripts/rls-setup.sql` — ejecutar en Supabase SQL Editor |
+| 3 | RLS en todas las tablas Supabase | ⚠️ EJECUTAR SQL | Migración lista: `supabase/migrations/20261130000200_rls_and_signup_trigger.sql` (ver `docs/database.md` para el orden) |
 | 4 | service_role solo server-side | ✅ OK | Nunca en Client Components |
 | 5 | Rate limiting | ✅ OK | Dos capas — ver sección Rate Limiting |
 | 6 | Input validation en endpoints | ✅ OK | sanitizarPregunta() + validación de body |
@@ -97,7 +97,7 @@ Para una CSP más estricta, migrar a nonce-based CSP (requiere cambios en middle
 | Middleware | `lib/supabase/middleware.js` | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | middleware.js |
 | Service role | `lib/ncm-lookup.js`, `lib/preferencias-lookup.js`, webhook | `SUPABASE_SERVICE_ROLE_KEY` | Solo server, bypass RLS justificado |
 
-**SQL listo en `scripts/rls-setup.sql` — ejecutar en Supabase SQL Editor.**
+**SQL listo en `supabase/migrations/20261130000200_rls_and_signup_trigger.sql` — orden de aplicación en `docs/database.md`.**
 
 | Tabla | Anon (sin login) | Autenticado | service_role (API) |
 |-------|-----------------|-------------|-------------------|
@@ -158,7 +158,7 @@ Exit code 2 si hay fallos de seguridad (prioridad crítica).
 
 ## Pendientes para producción
 
-- [ ] Ejecutar `scripts/rls-setup.sql` en Supabase SQL Editor (RLS + trigger)
+- [ ] Aplicar las migraciones de `supabase/migrations/` en orden (RLS + trigger incluidos; ver `docs/database.md`)
 - [ ] Configurar `MP_WEBHOOK_SECRET` en Vercel environment variables
 - [ ] Cambiar `LIMITES_PLAN.free` de 100 (dev) a 15 en producción (`app/api/consulta/route.js:13`)
 - [ ] Evaluar Upstash Redis para rate limiting distribuido si hay múltiples instancias

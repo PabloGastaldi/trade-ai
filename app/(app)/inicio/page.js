@@ -32,7 +32,7 @@ export default async function InicioPage() {
   // Última operación
   const { data: operaciones } = await supabase
     .from('operations')
-    .select('id, operation_type, country, status, created_at')
+    .select('id, operation_type, counterpart_country, status, created_at')
     .eq('user_id', user.id)
     .order('created_at', { ascending: false })
     .limit(1)

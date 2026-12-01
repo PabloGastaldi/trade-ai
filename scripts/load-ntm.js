@@ -6,7 +6,8 @@
  * Uso:
  *   node scripts/load-ntm.js
  *
- * El archivo CSV se espera en: C:\Users\Pablo\trade-ai-data\ntm_argentina_filtrado.csv
+ * El archivo CSV se espera en: $DATA_DIR/ntm_argentina_filtrado.csv
+ * (Preferred path for a full rebuild: `npm run db:build-seeds && npm run db:load`.)
  * Variables de entorno requeridas: NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
  */
 
@@ -19,7 +20,11 @@ import 'dotenv/config'
 // ─────────────────────────────────────────────
 // CONFIGURACIÓN
 // ─────────────────────────────────────────────
-const CSV_PATH = path.resolve('C:\\Users\\Pablo\\trade-ai-data\\ntm_argentina_filtrado.csv')
+if (!process.env.DATA_DIR) {
+  console.error('❌ Error: definí la variable de entorno DATA_DIR (carpeta con ntm_argentina_filtrado.csv)')
+  process.exit(1)
+}
+const CSV_PATH = path.resolve(process.env.DATA_DIR, 'ntm_argentina_filtrado.csv')
 const BATCH_SIZE = 200
 const TIMESTAMP_START = Date.now()
 

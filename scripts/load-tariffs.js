@@ -1,5 +1,8 @@
 'use strict';
 
+// LEGACY: loads `destination_tariffs`, a table that is NOT part of the rebuilt baseline
+// schema (no active consumer in the code). Kept only for reference; requires DATA_DIR.
+
 // scripts/load-tariffs.js
 // Carga aranceles de destino desde Excel a la tabla destination_tariffs en Supabase
 // Uso: node scripts/load-tariffs.js
@@ -11,7 +14,11 @@ const readline = require('readline');
 
 // ── Configuración ──────────────────────────────────────────────────────────────
 
-const EXCEL_PATH = 'C:\\Users\\Pablo\\trade-ai-data\\aranceles-destino.xlsx';
+if (!process.env.DATA_DIR) {
+  console.error('❌ Definí la variable de entorno DATA_DIR (carpeta con aranceles-destino.xlsx)');
+  process.exit(1);
+}
+const EXCEL_PATH = require('path').join(process.env.DATA_DIR, 'aranceles-destino.xlsx');
 const TABLE_NAME = 'destination_tariffs';
 const BATCH_SIZE = 500;
 

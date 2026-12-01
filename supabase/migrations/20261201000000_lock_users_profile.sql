@@ -2,14 +2,15 @@
 -- Phase 0 security: lock users_profile against self-upgrade and
 -- move usage metering into atomic, auth.uid()-bound RPCs.
 --
--- NOTE ON NAMING: older migrations in this folder have no timestamp
--- prefix. This one uses 20261201000000_ so it sorts after them.
+-- NOTE ON NAMING: all migrations are timestamp-prefixed; this one (20261201...)
+-- sorts after the baseline (20261130...) and MUST be the last one applied.
 --
--- Apply in the Supabase SQL Editor AFTER scripts/rls-setup.sql
--- (and add_usage_columns.sql). Idempotent: safe to re-run.
+-- Apply AFTER 20261130000200_rls_and_signup_trigger.sql (formerly
+-- scripts/rls-setup.sql); the usage columns it touches now live in the baseline
+-- schema (formerly add_usage_columns.sql). Idempotent: safe to re-run.
 --
 -- PROBLEM
---   scripts/rls-setup.sql created "users_profile_update_own" with no column
+--   the original rls-setup.sql created "users_profile_update_own" with no column
 --   restriction, so any logged-in user could PATCH their own row through
 --   PostgREST and set plan_type = 'empresa', reset *_this_month counters,
 --   change queries_reset_date or mp_subscription_id.

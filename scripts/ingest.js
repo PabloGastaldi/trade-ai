@@ -152,13 +152,13 @@ async function upsertBatches(index, records) {
 
 // ─── Main ────────────────────────────────────────────────────────────────────
 async function main() {
-  const targetDir = process.argv[2];
+  const targetDir = process.argv[2] || process.env.DATA_DIR;
 
   if (!targetDir) {
-    console.error('Uso: node scripts/ingest.js <ruta-a-carpeta>');
+    console.error('Uso: node scripts/ingest.js <ruta-a-carpeta>  (o definir DATA_DIR)');
     console.error('Ejemplos:');
-    console.error('  node scripts/ingest.js C:\\Users\\Pablo\\trade-ai-data');
-    console.error('  node scripts/ingest.js C:\\Users\\Pablo\\trade-ai-data\\bcra');
+    console.error('  DATA_DIR=/path/to/trade-ai-data node scripts/ingest.js');
+    console.error('  node scripts/ingest.js /path/to/trade-ai-data/bcra');
     process.exit(1);
   }
 

@@ -48,6 +48,7 @@ export function InfoCelda({ labelCorto, labelLargo, value, highlight }) {
 export default function PanelDetalle({ ncm, onClose }) {
   const [aranceles, setAranceles] = useState(null)
   const [preferencias, setPreferencias] = useState([])
+  const [datosPrefDisponibles, setDatosPrefDisponibles] = useState(true)
   const [loading, setLoading] = useState(true)
   const [documentos, setDocumentos] = useState([])
   const [intervenciones, setIntervenciones] = useState([])
@@ -83,6 +84,7 @@ export default function PanelDetalle({ ncm, onClose }) {
         })),
       ]
       setPreferencias(agruparAcuerdos(prefs))
+      setDatosPrefDisponibles(prefRes.datos_importacion_disponibles !== false)
 
       setDocumentos(docsRes.data ?? [])
       setIntervenciones(interRes.data ?? [])
@@ -132,7 +134,7 @@ export default function PanelDetalle({ ncm, onClose }) {
           ) : (
             <div className="grid grid-cols-2 gap-3">
               {Object.entries(LABEL_ARANCEL_IMPO).map(([campo, { corto, largo }]) => (
-                <InfoCelda key={campo} labelCorto={corto} labelLargo={largo} value={ai[campo] != null ? `${ai[campo]}%` : '—'} />
+                <InfoCelda key={campo} labelCorto={corto} labelLargo={largo} value={ai[campo] != null ? `${ai[campo]}%` : (['iva_ad', 'gan', 'iibb'].includes(campo) ? 'Según régimen' : '—')} />
               ))}
             </div>
           )}
@@ -173,7 +175,11 @@ export default function PanelDetalle({ ncm, onClose }) {
               )}
             </div>
           ) : (
-            <p className="font-body text-sm text-ink-subtle italic">Sin preferencias arancelarias para esta posición</p>
+            <p className="font-body text-sm text-ink-subtle italic">
+              {datosPrefDisponibles
+                ? 'Sin preferencias arancelarias para esta posición'
+                : 'Todavía no tenemos cargadas las preferencias arancelarias por producto'}
+            </p>
           )}
 
           {/* ── Documentos e intervenciones de importación ── */}

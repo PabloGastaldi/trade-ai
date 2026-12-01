@@ -75,6 +75,7 @@ export async function POST(request) {
     restriccionesResult,
     ntmResult,
     ntmExtendedResult,
+    acuerdosProbeResult,
   ] = await Promise.all([
     // 1. Datos base NCM
     supabase.from('ncm')
@@ -131,6 +132,10 @@ export async function POST(request) {
     // 9. NTM extended (barreras argentinas)
     resumenNTMCompleto(supabase, codigo_ncm.slice(0, 6), pais_iso3.toUpperCase(), 'importacion')
       .catch(() => ({ barreras_en_destino: [], barreras_argentinas: [], total: 0 })),
+
+    // 10. ¿Hay datos de preferencias cargados? (la tabla puede estar vacía). Evita afirmar
+    //     "sin preferencia" cuando en realidad no tenemos el dato.
+    supabase.from('acuerdos_importacion').select('id').limit(1),
   ])
 
   if (ncmResult.error || !ncmResult.data) {
@@ -246,6 +251,8 @@ export async function POST(request) {
 
     preferencias: {
       tiene_preferencia: mejorAcuerdo !== null || tlcGeneral !== null,
+      // false => la tabla acuerdos_importacion está vacía: "sin preferencia" significaría "dato no disponible"
+      datos_disponibles: (acuerdosProbeResult?.data?.length ?? 0) > 0,
       acuerdos: acuerdos,
       mejor_preferencia: mejorAcuerdo?.porcentaje ?? null,
       arancel_efectivo: Math.round(arancelEfectivo * 100) / 100,

@@ -70,9 +70,17 @@ export async function POST(request) {
   const uso = await consumirUso(supabase, user.id, 'operaciones')
   if (!uso.permitido) return respuestaLimite(uso)
 
+  // product_id comes from the body and the insert below bypasses RLS: it must belong to the caller.
+  if (product_id) {
+    const { data: producto } = await supabase.from('user_products').select('id').eq('id', product_id).maybeSingle()
+    if (!producto) return NextResponse.json({ error: 'product_id inválido' }, { status: 400 })
+  }
+
   const status = 'impo_orden_compra'
 
-  const { data, error: insertError } = await supabase
+  // Insert with the service role: clients have no INSERT on operations (plan quota cannot be
+  // bypassed through PostgREST). Auth + quota already passed; user_id comes from the session.
+  const { data, error: insertError } = await getServiceClient()
     .from('operations')
     .insert({
       user_id:             user.id,
