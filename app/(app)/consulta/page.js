@@ -388,14 +388,8 @@ export default function ConsultaPage() {
           </div>
 
           <div className="flex gap-2 mt-2 opacity-60 hover:opacity-100 transition-opacity">
-            <a href="/calculadora" className="text-[10px] font-body text-on-surface-variant bg-surface-1 border border-hairline rounded-md px-2.5 py-1 hover:bg-surface-high transition-colors">
-              Calculadora
-            </a>
-            <a href="/nomenclador" className="text-[10px] font-body text-on-surface-variant bg-surface-1 border border-hairline rounded-md px-2.5 py-1 hover:bg-surface-high transition-colors">
-              Nomenclador
-            </a>
-            <a href="/simulador" className="text-[10px] font-body text-on-surface-variant bg-surface-1 border border-hairline rounded-md px-2.5 py-1 hover:bg-surface-high transition-colors">
-              Simulador
+            <a href="/importar" className="text-[10px] font-body text-on-surface-variant bg-surface-1 border border-hairline rounded-md px-2.5 py-1 hover:bg-surface-high transition-colors">
+              Calcular una importación
             </a>
           </div>
 

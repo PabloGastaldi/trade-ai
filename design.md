@@ -1,3 +1,5 @@
+> **Obsoleto:** este documento describe el sistema oscuro/amarillo anterior. La fuente de verdad es `tailwind.config.js`, `app/globals.css` y `openspec/changes/intercom-redesign/DESIGN-intercom.md`.
+
 # trade.ai — Design System
 
 ## Concepto Visual

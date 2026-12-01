@@ -1,6 +1,10 @@
 # trade.ai
 
-Plataforma web de consulta inteligente para comercio exterior argentino.
+Herramienta import-first para PYMEs argentinas. Describís tu producto, elegís el origen y el valor, y trade.ai
+te dice cuánto sale puesto en Argentina, qué necesitás para importarlo y si conviene según el origen. El informe
+se convierte en una operación con checklist, y un copiloto IA responde dudas con el informe como contexto.
+
+Esquema de base de datos, migraciones y carga de datos: [`docs/database.md`](docs/database.md).
 
 ---
 
@@ -56,24 +60,26 @@ Abrí [http://localhost:3000](http://localhost:3000) en el browser.
 
 ```
 trade-ai/
-├── app/                        # App Router — páginas y layouts
-│   ├── (auth)/                 # Rutas públicas de autenticación
-│   ├── (app)/                  # Rutas protegidas (requieren sesión)
-│   └── api/                    # Route Handlers — endpoints del backend
-├── components/                 # Componentes React reutilizables
-│   ├── ui/                     # Componentes de interfaz genéricos
-│   ├── chat/                   # Componentes del flujo de consulta
-│   ├── layout/                 # Navbar, Sidebar
-│   └── planes/                 # Cards de planes y suscripciones
-├── lib/                        # Clientes y lógica de negocio
-│   ├── supabase/               # Cliente Supabase (browser + servidor)
-│   ├── pinecone/               # Cliente Pinecone y búsqueda vectorial
-│   ├── anthropic/              # Cliente Claude API
-│   ├── mercadopago/            # Cliente MercadoPago
-│   └── utils/                  # Orquestador de consulta y lógica de planes
-├── middleware.js               # Protección de rutas autenticadas
-├── .env.example                # Plantilla de variables de entorno
-└── SECURITY.md                 # Política de seguridad del proyecto
+├── app/
+│   ├── page.js                 # Landing pública
+│   ├── (auth)/                 # Login, registro, recuperación de contraseña
+│   ├── (app)/                  # Rutas con sesión
+│   │   ├── importar/           # Flujo guiado (producto → origen → valor) + informe + copiloto
+│   │   ├── operaciones/        # Lista/Kanban y detalle con checklist
+│   │   ├── consulta/           # Chat IA
+│   │   └── historial, cuenta, planes
+│   └── api/                    # consulta, simulador, calculadora/importacion, comparador,
+│                               # nomenclador/clasificar, ncm-search, operaciones,
+│                               # checkout, historial, webhooks/mercadopago
+├── components/                 # ui, chat, layout, planes
+├── lib/                        # supabase (client/server/service), calculadora, límites de plan,
+│                               # lookups NCM/NTM, prompts, rate limit, MercadoPago
+├── supabase/                   # migrations + seeds
+├── scripts/db/                 # build-seeds, load, smoke test, stub local de Supabase
+├── docs/database.md            # Esquema, orden de migraciones, reconstrucción
+├── tests/                      # vitest (unit + integration)
+├── middleware.js               # Rate limit por IP + sesión
+└── SECURITY.md                 # Política de seguridad
 ```
 
 ---
@@ -92,7 +98,6 @@ Copiá `.env.example` como `.env.local` y completá cada valor:
 | `ANTHROPIC_API_KEY` | API key de Anthropic para acceder a Claude |
 | `MERCADOPAGO_ACCESS_TOKEN` | Access token de MercadoPago (solo servidor) |
 | `MP_WEBHOOK_SECRET` | Secreto para validar la firma HMAC de los webhooks de MercadoPago (obligatorio en producción) |
-| `CRON_SECRET` | Secreto del cron (`Authorization: Bearer`); Vercel lo envía solo si está definido. Sin él, `/api/cron/*` rechaza todo |
 | `UPSTASH_REDIS_REST_URL` | URL REST de Upstash Redis para el rate limiting (Vercel Marketplace). Opcional en dev |
 | `UPSTASH_REDIS_REST_TOKEN` | Token REST de Upstash Redis. Opcional en dev |
 | `NEXT_PUBLIC_SITE_URL` | URL base del sitio (localhost en desarrollo, dominio en producción) |

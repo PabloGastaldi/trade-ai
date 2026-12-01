@@ -14,7 +14,8 @@ the SQL Editor one by one). They are idempotent.
 | 1 | `20261130000000_baseline_schema.sql` | All tables, constraints, indexes, `truncate_ntm_measures()`, status-history trigger |
 | 2 | `20261130000100_operational_rpcs.sql` | `documentos_por_operacion`, `intervenciones_por_operacion`, `restricciones_por_regimen` |
 | 3 | `20261130000200_rls_and_signup_trigger.sql` | RLS on **every** table, grants, `on_auth_user_created` trigger |
-| 4 | `20261201000000_lock_users_profile.sql` | Phase 0 security: profile guard trigger, `consume_usage`, `apply_monthly_reset`. **Must run last.** |
+| 4 | `20261201000000_lock_users_profile.sql` | Phase 0 security: profile guard trigger, `consume_usage`, `apply_monthly_reset`. |
+| 5 | `20261202000000_refund_usage.sql` | `refund_usage(user, feature)`: gives back a metered unit after a server-side failure. EXECUTE for `service_role` only. **Must run last.** |
 
 Old unprefixed files were folded in: `add_usage_columns.sql` and `add-deleted-column.sql` (columns now in
 the baseline), `granos_bcr.sql` / `granos-bcr-setup.sql` (table in the baseline, policies in #3; the old
@@ -29,7 +30,7 @@ policies; `documents_registry` is service-role only; `users_profile` updates are
 ## Rebuild from scratch
 
 1. Create a new Supabase project; set the new URL/keys in `.env.local` and Vercel.
-2. Apply the four migrations (above).
+2. Apply the five migrations (above).
 3. Build and load the data (needs the raw dataset folder and the **direct** connection string, port 5432):
    ```bash
    DATA_DIR=/path/to/trade-ai-data npm run db:build-seeds   # writes build/db/*.csv (gitignored)
@@ -37,7 +38,7 @@ policies; `documents_registry` is service-role only; `users_profile` updates are
    ```
    `db:load` is idempotent: NCM/tariffs are upserted, the other tables truncated and reloaded, then
    `country_codes` and `acuerdos_generales` seeds (`supabase/seed/*.sql`) are applied.
-4. Smoke test: `DATABASE_URL=... npm run db:smoke` (75 checks, runs in a rolled-back transaction).
+4. Smoke test: `DATABASE_URL=... npm run db:smoke` (86 checks, runs in a rolled-back transaction).
 
 To validate on a throwaway local Postgres instead of Supabase: create an empty database, run
 `scripts/db/local-supabase-stub.sql` (fake `auth` schema and roles, **local testing only**), then steps 2-4.
@@ -83,6 +84,8 @@ joined with ` > ` (e.g. `Caballos... > Caballos > Los dem√°s`) so that "Los dem√
 - `acuerdos_generales` has 4 rows reconstructed from git history (ACE-35 Chile; MERCOSUR Brasil, Uruguay,
   Paraguay; total coverage). `/api/simulador` treats a match as 0% duty.
 - `productos_regimen` is empty (no source data); the operations UI handles that.
+- `user_products` has no writer anymore (`/api/catalogo` was removed; operations still reads it for a product picker, which is now always empty). Kept in the baseline for history.
+- `granos_bcr` is unused (the markets page and its cron were removed); the table stays in the baseline for history.
 - Not recreated (no active code): export tables, `preferencias_arancelarias`, `ntm_measures_summary_by_country`,
   `destination_tariffs`.
 - `operation_timeline` is filled by a trigger written for the rebuild (the original mechanism is unknown).

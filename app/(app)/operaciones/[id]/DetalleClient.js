@@ -271,16 +271,15 @@ export default function DetalleClient({ operacion: opInicial, documentosIniciale
     }, 100)
   }
 
-  // ── Ir a calculadora ─────────────────────────────────────────────────────
+  // ── Ver informe de costos ────────────────────────────────────────────────
+  // /importar regenerates the report when it receives ncm + pais + valor.
 
-  function handleAbrirCalculadora() {
+  function handleVerInforme() {
     const params = new URLSearchParams()
     if (op.ncm_code) params.set('ncm', op.ncm_code)
     if (op.counterpart_country) params.set('pais', op.counterpart_country)
-    if (op.incoterm) params.set('incoterm', op.incoterm)
     if (op.total_value) params.set('valor', String(op.total_value))
-    if (op.operation_type) params.set('tipo', op.operation_type)
-    router.push(`/calculadora?${params.toString()}`)
+    router.push(`/importar?${params.toString()}`)
   }
 
   // ── Abrir chat con contexto ──────────────────────────────────────────────
@@ -338,9 +337,9 @@ export default function DetalleClient({ operacion: opInicial, documentosIniciale
 
         {/* Acciones rápidas */}
         <div className={styles.opAcciones}>
-          <button className={styles.btnAccion} onClick={handleAbrirCalculadora} title="Abrir en calculadora">
+          <button className={styles.btnAccion} onClick={handleVerInforme} title="Ver el informe de costos de esta importación">
             <IconCalculadora />
-            <span>Calculadora</span>
+            <span>Informe de costos</span>
           </button>
           <button className={styles.btnAccion} onClick={handleAbrirChat} title="Consultar al chat">
             <IconChat />
