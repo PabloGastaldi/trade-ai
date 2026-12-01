@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import { createClient as createServiceClient } from '@supabase/supabase-js'
+import { createServiceClient } from '@/lib/supabase/service'
 import { calcularImportacion } from '@/lib/calculadora/calc-importacion'
-import { consumirUso, respuestaLimite } from '@/lib/usage-limiter'
+import { consumirUso, devolverUso, respuestaLimite } from '@/lib/usage-limiter'
 import { normalizarCodigoNCM } from '@/lib/ncm-lookup'
 
 // Cantidad de medidas NTM que Argentina aplica a importaciones, por país de origen.
@@ -64,16 +64,23 @@ export async function POST(request) {
   const uso = await consumirUso(supabase, user.id, 'comparador')
   if (!uso.permitido) return respuestaLimite(uso)
 
-  const serviceClient = createServiceClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL,
-    process.env.SUPABASE_SERVICE_ROLE_KEY,
-    { auth: { persistSession: false, autoRefreshToken: false } }
-  )
+  try {
+    return await compararOrigenes({ supabase, ncm_code, paises, valor_fob, flete_impo })
+  } catch (err) {
+    console.error('[comparador] Error:', err?.message)
+    await devolverUso(user.id, 'comparador')
+    return NextResponse.json({ error: 'No pudimos comparar los orígenes. Probá de nuevo en unos minutos.' }, { status: 500 })
+  }
+}
+
+async function compararOrigenes({ supabase, ncm_code, paises, valor_fob, flete_impo }) {
+  const serviceClient = createServiceClient()
 
   const paisesUnicos = [...new Set(paises)].slice(0, MAX_PAISES)
   const normalizado = normalizarCodigoNCM(ncm_code)
   const hs6 = normalizado ? normalizado.codigoNCM.slice(0, 6) : null
 
+  let threw = 0 // origins whose calculation threw (unexpected), as opposed to { error } (bad input)
   const [resultados, ntmCounts] = await Promise.all([
     Promise.all(
       paisesUnicos.map(async (pais_iso3) => {
@@ -88,6 +95,7 @@ export async function POST(request) {
           if (data.error) return { pais_iso3, ok: false, error: data.error }
           return { pais_iso3, ok: true, data }
         } catch (err) {
+          threw++
           return { pais_iso3, ok: false, error: err.message }
         }
       })
@@ -101,6 +109,9 @@ export async function POST(request) {
     const count = ntmCounts[r.pais_iso3] ?? 0
     return { ...r, ntm: { count, semaforo: ntmSemaforo(count) } }
   })
+
+  // Every origin threw unexpectedly (e.g. DB down) => server-side failure, not bad input.
+  if (threw > 0 && threw === paisesUnicos.length) throw new Error('all origins threw')
 
   return NextResponse.json({ ok: true, resultados: resultadosConNtm })
 }

@@ -10,7 +10,8 @@ import { sanitizarPregunta } from '@/lib/utils/sanitize'
 import { crearLimiter } from '@/lib/rate-limit'
 import { SYSTEM_PROMPT } from '@/lib/prompts/system-prompt'
 import { GUIA_IMPORTACION } from '@/lib/prompts/guia-importacion'
-import { consumirUso, respuestaLimite } from '@/lib/usage-limiter'
+import { normalizarHistorial } from '@/lib/utils/historial'
+import { consumirUso, devolverUso, esErrorDelServidor, respuestaLimite } from '@/lib/usage-limiter'
 
 // ─────────────────────────────────────────────
 // RATE LIMITING POR USUARIO (2da capa)
@@ -90,6 +91,13 @@ export async function POST(request) {
 
   const preguntaSanitizada = sanitizarPregunta(pregunta)
 
+  // Validate the history BEFORE reserving quota: a request the LLM would reject is a 400.
+  const hist = normalizarHistorial(historialRaw)
+  if (!hist.ok) {
+    return NextResponse.json({ error: hist.error }, { status: 400 })
+  }
+  const historial = hist.historial
+
   // ── 2. Verificar autenticación ───────────────
   const supabase = await createClient()
   const {
@@ -117,7 +125,7 @@ export async function POST(request) {
   // ── 4. Reservar una consulta del plan (atómico, ANTES de llamar al LLM) ──
   // consume_usage resetea el ciclo si venció, verifica el límite e incrementa en
   // una sola sentencia SQL. Si el cliente aborta el stream igual queda cobrado.
-  // Si el LLM falla no se devuelve la unidad (decisión de simplicidad).
+  // Si el LLM falla antes de enviar un solo token, la unidad se devuelve (devolverUso).
   // Falla cerrado: un error técnico deniega con 503.
   const uso = await consumirUso(supabase, userId, 'consulta')
   if (!uso.permitido) return respuestaLimite(uso)
@@ -412,13 +420,6 @@ Ejemplos:
     ? `${notaPresupuesto}${metadatosClasificacion}${seccionesContexto}\n\n[CONSULTA]\n${preguntaSanitizada}`
     : `${notaPresupuesto}[CONSULTA]\n${preguntaSanitizada}`
 
-  // Armar historial de conversación (validar formato)
-  const historial = Array.isArray(historialRaw)
-    ? historialRaw
-        .filter(m => m && typeof m.content === 'string' && ['user', 'assistant'].includes(m.role))
-        .slice(-10)
-    : []
-
   const mensajesParaClaude = [
     ...historial,
     { role: 'user', content: mensajeUsuario },
@@ -456,6 +457,8 @@ Ejemplos:
         controller.close()
       } catch (err) {
         console.error('[consulta] Error en stream de Claude:', err)
+        // Nothing was delivered to the user: give the reserved unit back.
+        if (!respuestaCompleta && esErrorDelServidor(err)) await devolverUso(userId, 'consulta')
         const errorEvento = `data: ${JSON.stringify({ error: 'Error al generar la respuesta.' })}\n\n`
         controller.enqueue(encoder.encode(errorEvento))
         controller.close()

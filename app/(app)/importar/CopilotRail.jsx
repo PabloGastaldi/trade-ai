@@ -4,6 +4,8 @@ import { useState, useRef, useEffect } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { MessageCircle, Send, X, Loader2 } from 'lucide-react'
+import UpgradePrompt from '@/components/ui/UpgradePrompt'
+import { ApiError, MENSAJE_GENERICO, leerRespuesta, toApiError } from './api-client'
 
 // Disclaimer breve para las respuestas del copiloto
 const DISCLAIMER_SHORT =
@@ -38,6 +40,16 @@ function buildContextPrefix(meta, costoTotal) {
  * Reusa el mismo sistema de render Markdown que la página de consulta.
  */
 function Bubble({ mensaje }) {
+  if (mensaje.tipo === 'limite') {
+    return (
+      <UpgradePrompt
+        feature={mensaje.limite?.feature}
+        limit={mensaje.limite?.limit}
+        used={mensaje.limite?.used}
+      />
+    )
+  }
+
   const esUsuario = mensaje.tipo === 'usuario'
   const esError = mensaje.tipo === 'error'
 
@@ -58,7 +70,7 @@ function Bubble({ mensaje }) {
 
       <div className={`flex flex-col max-w-[85%] ${esUsuario ? 'items-end' : 'items-start'}`}>
         {esError ? (
-          <p className="px-3 py-2 rounded-md text-xs text-red-600 bg-red-50">
+          <p role="alert" className="px-3 py-2 rounded-md text-xs text-red-600 bg-red-50">
             {mensaje.texto}
           </p>
         ) : esUsuario ? (
@@ -197,23 +209,39 @@ function useCopilotChat(contextPrefix) {
     const idSistema = Date.now() + 1
     setMensajes(prev => [...prev, { id: idSistema, tipo: 'sistema', texto: '', streaming: true }])
 
-    try {
-      const res = await fetch('/api/consulta', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pregunta: preguntaFinal, historial }),
+    // Replaces the pending bubble with an error (or the upgrade prompt) and puts the
+    // question back in the input so the user can resend it with one click.
+    const fallar = (err, textoParcial = '') => {
+      const e = toApiError(err)
+      setMensajes(prev => {
+        const sinPendiente = textoParcial
+          ? prev.map(m => m.id === idSistema ? { ...m, texto: textoParcial, streaming: false } : m)
+          : prev.filter(m => m.id !== idSistema)
+        return [
+          ...sinPendiente,
+          e.limite
+            ? { id: idSistema + 0.5, tipo: 'limite', texto: e.message, limite: e.limite }
+            : { id: idSistema + 0.5, tipo: 'error', texto: `${e.message} Podés reenviar tu pregunta.` },
+        ]
       })
+      if (!e.limite) setInputTexto(actual => actual || texto)
+    }
+
+    try {
+      let res
+      try {
+        res = await fetch('/api/consulta', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ pregunta: preguntaFinal, historial }),
+        })
+      } catch {
+        throw new ApiError('No pudimos conectar con el copiloto.')
+      }
 
       if (!res.ok) {
-        const err = await res.json().catch(() => ({}))
-        setMensajes(prev =>
-          prev.map(m =>
-            m.id === idSistema
-              ? { ...m, tipo: 'error', texto: err.error ?? 'Hubo un error. Intentá de nuevo.', streaming: false }
-              : m
-          )
-        )
-        setCargando(false)
+        // leerRespuesta throws an ApiError: limit (429), session (401), generic (5xx) or API message
+        await leerRespuesta(res, 'El copiloto no está disponible en este momento. Probá de nuevo en unos minutos.')
         return
       }
 
@@ -224,6 +252,7 @@ function useCopilotChat(contextPrefix) {
         const decoder = new TextDecoder()
         let buffer = ''
         let textoCompleto = ''
+        let errorStream = null
 
         while (true) {
           const { done, value } = await reader.read()
@@ -235,35 +264,50 @@ function useCopilotChat(contextPrefix) {
             if (!linea.startsWith('data: ')) continue
             const payload = linea.slice(6).trim()
             if (payload === '[DONE]') break
+            let evento
             try {
-              const { texto: chunk, error } = JSON.parse(payload)
-              if (error) throw new Error(error)
-              if (chunk) {
-                textoCompleto += chunk
-                setMensajes(prev =>
-                  prev.map(m => m.id === idSistema ? { ...m, texto: textoCompleto, streaming: true } : m)
-                )
-              }
-            } catch { /* ignorar chunks malformados */ }
+              evento = JSON.parse(payload)
+            } catch {
+              continue // malformed chunk: ignore
+            }
+            // The server reports stream failures as an `error` event. Parsing and handling
+            // are separate so the error is not swallowed by the parse try/catch.
+            if (evento.error) {
+              errorStream = evento.error
+              break
+            }
+            if (evento.texto) {
+              textoCompleto += evento.texto
+              setMensajes(prev =>
+                prev.map(m => m.id === idSistema ? { ...m, texto: textoCompleto, streaming: true } : m)
+              )
+            }
+          }
+          if (errorStream) {
+            reader.cancel().catch(() => {})
+            break
           }
         }
-        setMensajes(prev =>
-          prev.map(m => m.id === idSistema ? { ...m, streaming: false } : m)
-        )
+
+        if (errorStream) {
+          fallar(
+            new ApiError('No pudimos completar la respuesta del copiloto. Probá de nuevo en unos minutos.'),
+            textoCompleto
+          )
+        } else {
+          setMensajes(prev =>
+            prev.map(m => m.id === idSistema ? { ...m, streaming: false } : m)
+          )
+        }
       } else {
         const data = await res.json()
         setMensajes(prev =>
           prev.map(m => m.id === idSistema ? { ...m, texto: data.respuesta, streaming: false } : m)
         )
       }
-    } catch {
-      setMensajes(prev =>
-        prev.map(m =>
-          m.id === idSistema
-            ? { ...m, tipo: 'error', texto: 'Error de conexión. Intentá de nuevo.', streaming: false }
-            : m
-        )
-      )
+    } catch (err) {
+      // Connection dropped mid-stream or request failure
+      fallar(err instanceof ApiError ? err : new ApiError(MENSAJE_GENERICO))
     } finally {
       setCargando(false)
     }

@@ -77,7 +77,7 @@ export default function TerminosPage() {
           </Section>
 
           <Section title="8. Disponibilidad y cambios">
-            trade.ai se provee "tal como está". No garantizamos disponibilidad ininterrumpida, libre de errores ni exactitud total de los resultados. Nos reservamos el derecho de modificar, suspender o discontinuar funcionalidades con previo aviso cuando sea posible. Las actualizaciones de bases de datos se realizan periódicamente pero puede existir un desfase entre la publicación oficial de una norma y su incorporación a la plataforma.
+            trade.ai se provee &ldquo;tal como está&rdquo;. No garantizamos disponibilidad ininterrumpida, libre de errores ni exactitud total de los resultados. Nos reservamos el derecho de modificar, suspender o discontinuar funcionalidades con previo aviso cuando sea posible. Las actualizaciones de bases de datos se realizan periódicamente pero puede existir un desfase entre la publicación oficial de una norma y su incorporación a la plataforma.
           </Section>
 
           <Section title="9. Limitación de responsabilidad">

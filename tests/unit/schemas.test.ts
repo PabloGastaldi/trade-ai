@@ -122,9 +122,9 @@ describe('formatearResultadosNCM', () => {
     expect(resultado).toContain('0')
   })
 
-  it('incluye el organismo de importación cuando existe', () => {
+  it('no incluye organismos (la tabla ncm reconstruida no los tiene; viven en regimen_intervenciones)', () => {
     const resultado = formatearResultadosNCM([mockFila])
-    expect(resultado).toContain('SENASA')
+    expect(resultado).not.toContain('SENASA')
   })
 
   it('incluye la sección [NCM_DATA] como encabezado', () => {
@@ -134,7 +134,7 @@ describe('formatearResultadosNCM', () => {
 
   it('incluye la fuente oficial', () => {
     const resultado = formatearResultadosNCM([mockFila])
-    expect(resultado).toContain('AFIP')
+    expect(resultado).toContain('ARCA')
   })
 
   it('con opción esNaladisa agrega nota de advertencia', () => {

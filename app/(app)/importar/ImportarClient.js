@@ -5,13 +5,24 @@ import { useSearchParams } from 'next/navigation'
 import { ArrowLeft, ArrowRight, Search, Loader2, Check } from 'lucide-react'
 import { formatearNCMDisplay } from '@/lib/ncm-lookup'
 import ImportReport from './ImportReport'
+import ErrorAviso from './ErrorAviso'
+import { llamarApi, toApiError } from './api-client'
 
 // Orígenes de importación más frecuentes (se muestran primero).
 const PAISES_FRECUENTES = ['CHN', 'BRA', 'USA', 'DEU', 'ITA', 'ESP', 'MEX', 'IND']
 
 const PASOS = ['Producto', 'Origen', 'Costo']
 
-const FORM_VACIO = { ncm: '', ncmDescripcion: '', origen: '', origenNombre: '', valor: '', flete: '', peso: '', modo: 'maritimo', regimen: 'courier_personal' }
+// Plain-language ARCA registration options -> condicion_iva keys of calc-importacion.js
+export const OPCIONES_IVA = [
+  { key: 'responsable_inscripto', label: 'Responsable inscripto' },
+  { key: 'monotributista',        label: 'Monotributista' },
+  { key: 'consumidor_final',      label: 'Consumidor final (personal)' },
+  { key: 'exento',                label: 'Exento' },
+]
+const IVA_KEYS = OPCIONES_IVA.map(o => o.key)
+
+const FORM_VACIO = { ncm: '', ncmDescripcion: '', origen: '', origenNombre: '', valor: '', flete: '', peso: '', modo: 'maritimo', regimen: 'courier_personal', condicion_iva: 'responsable_inscripto' }
 
 // Determina la clase de animación según la dirección de navegación.
 // Respeta prefers-reduced-motion leyendo el media query en JS.
@@ -46,26 +57,36 @@ export default function ImportarClient({ paises }) {
   const [report, setReport] = useState(null)
   const [generando, setGenerando] = useState(false)
   const [error, setError] = useState(null)
+  const ultimoIntento = useRef(null) // last payload sent to generar(), used by the retry button
+  // Successful responses for the inputs in `clave`. A retry only calls what is still missing,
+  // so a failure in one endpoint never re-charges quota for the one that already succeeded.
+  const cache = useRef({ clave: null, sim: null, calc: null })
+  const autoEjecutado = useRef(false) // guards the shared-link effect (StrictMode runs effects twice in dev)
 
   const searchParams = useSearchParams()
   const animClass = useStepTransitionClass(step)
 
-  function patch(p) { setData(d => ({ ...d, ...p })) }
+  // Editing inputs or navigating clears a stale error banner.
+  function patch(p) { setError(null); setData(d => ({ ...d, ...p })) }
 
-  function avanzar() { setStep(s => Math.min(3, s + 1)) }
-  function retroceder() { setStep(s => Math.max(1, s - 1)) }
+  function avanzar() { setError(null); setStep(s => Math.min(3, s + 1)) }
+  function retroceder() { setError(null); setStep(s => Math.max(1, s - 1)) }
 
   async function generar(d) {
+    ultimoIntento.current = d
     setGenerando(true)
     setError(null)
+    const clave = [d.ncm, d.origen, d.valor, d.flete, d.regimen, d.condicion_iva, d.peso, d.modo].join('|')
+    if (cache.current.clave !== clave) cache.current = { clave, sim: null, calc: null }
+    const c = cache.current
     try {
-      const [simRes, calcRes] = await Promise.all([
-        fetch('/api/simulador', {
+      const [sim, calc] = await Promise.all([
+        c.sim ?? llamarApi('/api/simulador', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ codigo_ncm: d.ncm, pais_iso3: d.origen, regimen: mapSimulador(d.regimen) }),
-        }),
-        fetch('/api/calculadora/importacion', {
+        }, 'No pudimos generar el informe. Probá de nuevo en unos minutos.').then(r => (c.sim = r)),
+        c.calc ?? llamarApi('/api/calculadora/importacion', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -73,20 +94,16 @@ export default function ImportarClient({ paises }) {
             valor_fob: Number(d.valor),
             flete_internacional: Number(d.flete) || 0,
             pais_origen: d.origen,
-            condicion_iva: 'responsable_inscripto',
+            condicion_iva: d.condicion_iva ?? 'responsable_inscripto',
             regimen: d.regimen ?? null,
             ...(d.peso ? { peso_kg: Number(d.peso) } : {}),
             modo: d.modo ?? 'maritimo',
           }),
-        }),
+        }, 'No pudimos calcular el costo. Probá de nuevo en unos minutos.').then(r => (c.calc = r)),
       ])
-      const sim = await simRes.json()
-      const calc = await calcRes.json()
-      if (!simRes.ok) throw new Error(sim.error ?? 'No se pudo generar el informe.')
-      if (!calcRes.ok || !calc.ok) throw new Error(calc.error ?? 'No se pudo calcular el costo.')
       setReport({ sim, calc: calc.data, meta: { ...d } })
     } catch (e) {
-      setError(e.message)
+      setError(toApiError(e))
     } finally {
       setGenerando(false)
     }
@@ -100,9 +117,13 @@ export default function ImportarClient({ paises }) {
     const pais = searchParams.get('pais')
     const valor = searchParams.get('valor')
     if (!ncm || !pais || !valor) return
+    if (autoEjecutado.current) return
+    autoEjecutado.current = true
     const origenNombre = paises.find(p => p.iso3 === pais)?.name_es ?? pais
     const flete = searchParams.get('flete') || ''
     const regimen = searchParams.get('regimen') || 'courier_personal'
+    const ivaParam = searchParams.get('iva')
+    const condicion_iva = IVA_KEYS.includes(ivaParam) ? ivaParam : 'responsable_inscripto'
     ;(async () => {
       let ncmDescripcion = `NCM ${ncm}`
       try {
@@ -110,7 +131,7 @@ export default function ImportarClient({ paises }) {
         const arr = await r.json()
         if (Array.isArray(arr) && arr[0]?.description) ncmDescripcion = arr[0].description
       } catch {}
-      generar({ ncm, ncmDescripcion, origen: pais, origenNombre, valor, flete, regimen })
+      generar({ ncm, ncmDescripcion, origen: pais, origenNombre, valor, flete, regimen, condicion_iva })
     })()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -151,6 +172,20 @@ export default function ImportarClient({ paises }) {
           )
         })}
       </div>
+
+      {/* Shared-link regeneration runs outside step 3: surface its state here */}
+      {step !== 3 && generando && (
+        <p role="status" className="flex items-center gap-2 font-body text-sm text-on-surface-variant mb-4">
+          <Loader2 size={16} className="animate-spin" /> Generando informe…
+        </p>
+      )}
+      {step !== 3 && (
+        <ErrorAviso
+          error={error}
+          onRetry={ultimoIntento.current ? () => generar(ultimoIntento.current) : undefined}
+          retrying={generando}
+        />
+      )}
 
       {step > 1 && (
         <button
@@ -200,31 +235,32 @@ function ProductStep({ onSelect }) {
   const [buscando, setBuscando] = useState(false)
   const [candidatos, setCandidatos] = useState(null)
   const [nota, setNota] = useState(null)
+  const [error, setError] = useState(null)
 
-  async function buscar(e) {
-    e.preventDefault()
+  async function clasificar() {
     if (!texto.trim()) return
     setBuscando(true)
     setCandidatos(null)
     setNota(null)
+    setError(null)
     try {
-      const res = await fetch('/api/nomenclador/clasificar', {
+      const json = await llamarApi('/api/nomenclador/clasificar', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ producto: texto.trim(), estado: 'terminado' }),
-      })
-      const json = await res.json().catch(() => ({}))
-      if (!res.ok) {
-        setNota(json.error ?? 'No se pudo clasificar el producto. Probá de nuevo.')
-        return
-      }
+      }, 'No pudimos clasificar el producto. Probá de nuevo en unos minutos.')
       setCandidatos(json.candidatos ?? [])
       setNota(json.nota ?? null)
-    } catch {
-      setNota('No se pudo clasificar el producto. Probá de nuevo.')
+    } catch (e) {
+      setError(toApiError(e))
     } finally {
       setBuscando(false)
     }
+  }
+
+  function buscar(e) {
+    e.preventDefault()
+    clasificar()
   }
 
   return (
@@ -243,7 +279,7 @@ function ProductStep({ onSelect }) {
           <input
             autoFocus
             value={texto}
-            onChange={e => setTexto(e.target.value)}
+            onChange={e => { setTexto(e.target.value); setError(null) }}
             placeholder="Ej: notebook 14 pulgadas con SSD"
             aria-label="Describí el producto"
             className="flex-1 bg-transparent py-[15px] font-body text-base text-on-surface placeholder:text-ink-tertiary outline-none border-0"
@@ -260,7 +296,9 @@ function ProductStep({ onSelect }) {
         </button>
       </form>
 
-      <div className="flex items-center gap-2 flex-wrap mb-8">
+      <ErrorAviso error={error} onRetry={clasificar} retrying={buscando} />
+
+      <div className="flex items-center gap-2 flex-wrap mb-8 mt-4">
         <span className="font-body text-sm text-ink-subtle">Probá con:</span>
         {EJEMPLOS_PRODUCTO.map(ejemplo => (
           <button
@@ -446,6 +484,24 @@ function ValueStep({ data, patch, onSubmit, generando, error }) {
         </div>
 
         <div>
+          <label htmlFor="condicion-iva" className="block font-body text-xs text-on-surface-variant mb-1.5">
+            ¿Cómo estás inscripto en ARCA?
+          </label>
+          <select
+            id="condicion-iva"
+            value={data.condicion_iva}
+            onChange={e => patch({ condicion_iva: e.target.value })}
+            aria-describedby="condicion-iva-ayuda"
+            className="w-full bg-surface-1 border border-hairline rounded-md px-4 py-3 font-body text-sm text-on-surface focus:border-on-surface outline-none transition-colors cursor-pointer"
+          >
+            {OPCIONES_IVA.map(o => <option key={o.key} value={o.key}>{o.label}</option>)}
+          </select>
+          <p id="condicion-iva-ayuda" className="font-body text-xs text-ink-subtle mt-1">
+            Cambia qué percepciones (IVA adicional, Ganancias, Ingresos Brutos) se suman al costo.
+          </p>
+        </div>
+
+        <div>
           <label className="block font-body text-xs text-on-surface-variant mb-1.5">
             Peso total (kg) <span className="text-ink-tertiary">— opcional</span>
           </label>
@@ -478,11 +534,7 @@ function ValueStep({ data, patch, onSubmit, generando, error }) {
         </div>
       </div>
 
-      {error && (
-        <div className="mt-4 p-3 bg-red-500/10 rounded-md border border-red-500/20">
-          <p className="font-body text-xs text-red-600">{error}</p>
-        </div>
-      )}
+      <ErrorAviso error={error} onRetry={valido ? onSubmit : undefined} retrying={generando} />
 
       <button
         onClick={onSubmit}

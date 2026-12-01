@@ -5,6 +5,8 @@ import Link from 'next/link'
 import { CheckCircle2, AlertTriangle, FileText, Building2, TrendingDown, Plus, ArrowRight, Loader2, Copy, Wallet, Clock, Ship, Plane, Truck, Receipt } from 'lucide-react'
 import { formatearNCMDisplay } from '@/lib/ncm-lookup'
 import CopilotRail from './CopilotRail'
+import ErrorAviso from './ErrorAviso'
+import { llamarApi, toApiError } from './api-client'
 
 const DISCLAIMER =
   'Esta información es orientativa y está respaldada por fuentes oficiales. Para operaciones concretas, ' +
@@ -298,6 +300,8 @@ export default function ImportReport({ report, paises = [], onReset }) {
   const [comparacion, setComparacion] = useState(null)
   const [comparando, setComparando] = useState(false)
   const [copiado, setCopiado] = useState(false)
+  const [errorLink, setErrorLink] = useState(false)
+  const [errorComparar, setErrorComparar] = useState(null)
 
   const nombrePais = (iso3) => paises.find(p => p.iso3 === iso3)?.name_es ?? iso3
 
@@ -305,17 +309,21 @@ export default function ImportReport({ report, paises = [], onReset }) {
     const params = new URLSearchParams({ ncm: meta.ncm, pais: meta.origen, valor: String(meta.valor) })
     if (meta.flete) params.set('flete', String(meta.flete))
     params.set('regimen', meta.regimen ?? 'courier_personal')
+    params.set('iva', meta.condicion_iva ?? 'responsable_inscripto')
     const url = `${window.location.origin}/importar?${params.toString()}`
-    navigator.clipboard?.writeText(url)
+    setErrorLink(false)
+    if (!navigator.clipboard) { setErrorLink(true); return }
+    navigator.clipboard.writeText(url)
       .then(() => { setCopiado(true); setTimeout(() => setCopiado(false), 2000) })
-      .catch(() => {})
+      .catch(() => setErrorLink(true))
   }
 
   async function compararOrigenes() {
     setComparando(true)
+    setErrorComparar(null)
     try {
       const candidatos = [...new Set(['CHN', 'BRA', 'USA', 'DEU', 'IND', 'MEX', 'URY', meta.origen])].slice(0, 7)
-      const res = await fetch('/api/comparador', {
+      const json = await llamarApi('/api/comparador', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -324,15 +332,14 @@ export default function ImportReport({ report, paises = [], onReset }) {
           flete_impo: Number(meta.flete) || 0,
           paises: candidatos,
         }),
-      })
-      const json = await res.json()
+      }, 'No pudimos comparar los orígenes. Probá de nuevo en unos minutos.')
       const filas = (json.resultados ?? [])
         .filter(r => r.ok && r.data?.regimenes?.general?.costo_total != null)
         .map(r => ({ iso3: r.pais_iso3, costo: r.data.regimenes.general.costo_total }))
         .sort((a, b) => a.costo - b.costo)
       setComparacion(filas)
-    } catch {
-      setComparacion([])
+    } catch (e) {
+      setErrorComparar(toApiError(e))
     } finally {
       setComparando(false)
     }
@@ -533,9 +540,10 @@ export default function ImportReport({ report, paises = [], onReset }) {
               className="mt-4 flex items-center gap-2 font-body text-xs text-on-surface-variant hover:text-on-surface transition-colors disabled:opacity-50 cursor-pointer"
             >
               {comparando && <Loader2 size={13} className="animate-spin" />}
-              Ver de qué países conviene traerlo
+              {comparando ? 'Comparando orígenes…' : errorComparar && !errorComparar.limite ? 'Reintentar comparación' : 'Ver de qué países conviene traerlo'}
             </button>
           )}
+          {!comparacion && <ErrorAviso error={errorComparar} />}
 
           {comparacion && comparacion.length > 0 && (
             <div className="mt-4 space-y-1">
@@ -588,6 +596,11 @@ export default function ImportReport({ report, paises = [], onReset }) {
               : <><Copy size={16} /> Copiar link</>}
           </button>
         </div>
+        {errorLink && (
+          <p role="alert" className="font-body text-xs text-red-600 mt-2">
+            No pudimos copiar el link. Probá de nuevo o usá otro navegador.
+          </p>
+        )}
       </div>
 
       {/* ─── Columna del copiloto (desktop) + botón flotante + bottom-sheet (mobile) ─── */}

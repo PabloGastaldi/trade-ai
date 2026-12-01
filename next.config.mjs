@@ -46,7 +46,9 @@ const securityHeaders = [
       // Solo cargar recursos del propio dominio por defecto
       "default-src 'self'",
       // Scripts: propio dominio + inline (Next.js lo necesita) + MP SDK
-      "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://sdk.mercadopago.com",
+      // + Vercel Speed Insights (en dev carga script.debug.js desde va.vercel-scripts.com;
+      // en producción en Vercel se sirve same-origin desde /_vercel/speed-insights)
+      "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://sdk.mercadopago.com https://va.vercel-scripts.com",
       // Estilos: propio dominio + inline (CSS-in-JS, Tailwind)
       "style-src 'self' 'unsafe-inline'",
       // Imágenes: propio dominio + data URIs + https genérico (avatares, etc.)
