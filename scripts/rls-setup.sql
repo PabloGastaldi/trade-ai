@@ -65,13 +65,13 @@ CREATE POLICY "users_profile_select_own"
   TO authenticated
   USING (auth.uid() = id);
 
+-- UPDATE: la policy broad "users_profile_update_own" fue ELIMINADA a propósito.
+-- Permitía que un usuario se auto-asignara plan_type, resetee contadores, etc.
+-- La policy de UPDATE (solo fila propia), los GRANT por columna
+-- (full_name, company_name) y el trigger guard viven ahora en:
+--   supabase/migrations/20261201000000_lock_users_profile.sql
+-- Aplicar esa migración DESPUÉS de este script. No re-crear la policy acá.
 DROP POLICY IF EXISTS "users_profile_update_own" ON users_profile;
-CREATE POLICY "users_profile_update_own"
-  ON users_profile
-  FOR UPDATE
-  TO authenticated
-  USING (auth.uid() = id)
-  WITH CHECK (auth.uid() = id);
 
 
 -- ───────────────────────────────────────────────────────────────────

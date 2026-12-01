@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { createClient as createAuthClient } from '@/lib/supabase/server'
-import { verificarLimite, registrarUso } from '@/lib/usage-limiter'
+import { consumirUso, respuestaLimite } from '@/lib/usage-limiter'
 
 export async function GET(request) {
   const { searchParams } = new URL(request.url)
@@ -18,10 +18,9 @@ export async function GET(request) {
     return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
   }
 
-  const { permitido, motivo, limitAlcanzado } = await verificarLimite(authSupabase, user.id, 'nomenclador')
-  if (!permitido) {
-    return NextResponse.json({ error: motivo, limitAlcanzado }, { status: 429 })
-  }
+  // Atomic reserve of one unit (fails closed)
+  const uso = await consumirUso(authSupabase, user.id, 'nomenclador')
+  if (!uso.permitido) return respuestaLimite(uso)
 
   try {
     const supabase = createClient(
@@ -61,7 +60,6 @@ export async function GET(request) {
       description: row.descripcion,
     }))
 
-    await registrarUso(authSupabase, user.id, 'nomenclador')
     return NextResponse.json(formatted)
   } catch (err) {
     console.error('[api/ncm-search] Exception:', err)

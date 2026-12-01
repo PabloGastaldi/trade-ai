@@ -1,6 +1,11 @@
 import { NextResponse } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
 import { createClient } from '@supabase/supabase-js'
+import { createClient as createAuthClient } from '@/lib/supabase/server'
+import { consumirUso, respuestaLimite } from '@/lib/usage-limiter'
+
+const MAX_CAMPO = 500
+const CAMPOS_TEXTO = ['producto', 'material', 'uso', 'estado', 'presentacion', 'detalles']
 
 function getServiceClient() {
   return createClient(
@@ -46,8 +51,34 @@ async function buscarCandidatosDB(supabase, producto, material, uso) {
 
 export async function POST(request) {
   try {
-    const body = await request.json()
-    const { producto, material, uso, estado, presentacion, detalles } = body
+    // Auth required: this endpoint calls the LLM twice per request.
+    const authSupabase = await createAuthClient()
+    const { data: { user }, error: authError } = await authSupabase.auth.getUser()
+    if (authError || !user) {
+      return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
+    }
+
+    let body
+    try {
+      body = await request.json()
+    } catch {
+      return NextResponse.json({ error: 'Body inválido' }, { status: 400 })
+    }
+    const { producto, material, uso, estado, presentacion, detalles } = body ?? {}
+
+    for (const campo of CAMPOS_TEXTO) {
+      const valor = body?.[campo]
+      if (valor == null) continue
+      if (typeof valor !== 'string') {
+        return NextResponse.json({ error: `El campo "${campo}" debe ser texto.` }, { status: 400 })
+      }
+      if (valor.length > MAX_CAMPO) {
+        return NextResponse.json(
+          { error: `El campo "${campo}" no puede superar los ${MAX_CAMPO} caracteres.` },
+          { status: 400 }
+        )
+      }
+    }
 
     if (!producto?.trim()) {
       return NextResponse.json({ error: 'El campo "producto" es obligatorio.' }, { status: 400 })
@@ -55,6 +86,10 @@ export async function POST(request) {
     if (!estado?.trim()) {
       return NextResponse.json({ error: 'El campo "estado" es obligatorio.' }, { status: 400 })
     }
+
+    // Atomic reserve of one 'nomenclador' unit, before any LLM call (fails closed).
+    const uso_ = await consumirUso(authSupabase, user.id, 'nomenclador')
+    if (!uso_.permitido) return respuestaLimite(uso_)
 
     const supabase = getServiceClient()
     const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })

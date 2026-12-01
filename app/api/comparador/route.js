@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createClient as createServiceClient } from '@supabase/supabase-js'
 import { calcularImportacion } from '@/lib/calculadora/calc-importacion'
-import { verificarLimite, registrarUso } from '@/lib/usage-limiter'
+import { consumirUso, respuestaLimite } from '@/lib/usage-limiter'
 import { normalizarCodigoNCM } from '@/lib/ncm-lookup'
 
 // Cantidad de medidas NTM que Argentina aplica a importaciones, por país de origen.
@@ -41,11 +41,6 @@ export async function POST(request) {
     return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
   }
 
-  const { permitido, motivo, limitAlcanzado } = await verificarLimite(supabase, user.id, 'comparador')
-  if (!permitido) {
-    return NextResponse.json({ error: motivo, limitAlcanzado }, { status: 429 })
-  }
-
   let body
   try {
     body = await request.json()
@@ -64,6 +59,10 @@ export async function POST(request) {
   if (typeof valor_fob !== 'number' || valor_fob < 0) {
     return NextResponse.json({ error: 'valor_fob debe ser mayor o igual a 0' }, { status: 400 })
   }
+
+  // Atomic reserve of one plan unit (fails closed). Charged before the work runs.
+  const uso = await consumirUso(supabase, user.id, 'comparador')
+  if (!uso.permitido) return respuestaLimite(uso)
 
   const serviceClient = createServiceClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -103,6 +102,5 @@ export async function POST(request) {
     return { ...r, ntm: { count, semaforo: ntmSemaforo(count) } }
   })
 
-  await registrarUso(supabase, user.id, 'comparador')
   return NextResponse.json({ ok: true, resultados: resultadosConNtm })
 }

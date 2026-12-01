@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { createClient as createAuthClient } from '@/lib/supabase/server'
 import { createClient } from '@supabase/supabase-js'
 import { normalizarCodigoNCM } from '@/lib/ncm-lookup'
-import { verificarLimite, registrarUso } from '@/lib/usage-limiter'
+import { consumirUso, respuestaLimite } from '@/lib/usage-limiter'
 import { resumenNTMCompleto } from '@/lib/ntm-extended-lookup'
 
 function getServiceClient() {
@@ -23,11 +23,6 @@ export async function POST(request) {
   }
 
   // Verificar límite del plan
-  const { permitido, motivo, limitAlcanzado } = await verificarLimite(authSupabase, user.id, 'simulador')
-  if (!permitido) {
-    return NextResponse.json({ error: motivo, limitAlcanzado }, { status: 429 })
-  }
-
   let body
   try {
     body = await request.json()
@@ -49,6 +44,10 @@ export async function POST(request) {
     return NextResponse.json({ error: 'Código NCM inválido o incompleto (se requieren 11 dígitos)' }, { status: 400 })
   }
   const codigo_ncm = normalizado.codigoNCM
+
+  // Atomic reserve of one plan unit (fails closed). Charged before the work runs.
+  const uso = await consumirUso(authSupabase, user.id, 'simulador')
+  if (!uso.permitido) return respuestaLimite(uso)
 
   const supabase = getServiceClient()
 
@@ -273,6 +272,5 @@ export async function POST(request) {
     warnings,
   }
 
-  await registrarUso(authSupabase, user.id, 'simulador')
   return NextResponse.json(response)
 }

@@ -80,6 +80,12 @@ function mockSupabaseAutenticado(overrides: Record<string, unknown> = {}) {
       }),
     },
     from: vi.fn().mockReturnValue(mockChain),
+    // consume_usage: emulates the atomic check against the profile counter
+    rpc: vi.fn().mockImplementation(async (_fn: string, args: { p_limit: number | null }) => {
+      const used = perfil.queries_this_month as number
+      const allowed = args.p_limit == null || used < args.p_limit
+      return { data: { allowed, used: allowed ? used + 1 : used }, error: null }
+    }),
   }
 }
 
@@ -177,27 +183,54 @@ describe('POST /api/consulta — autenticación', () => {
 })
 
 describe('POST /api/consulta — límite de plan', () => {
-  it('devuelve 403 cuando se alcanza el límite mensual del plan free (100 consultas en dev)', async () => {
+  it('devuelve 429 con limitAlcanzado cuando se alcanza el límite del plan free (10)', async () => {
     vi.mocked(createClient).mockResolvedValue(
-      mockSupabaseAutenticado({ queries_this_month: 100, plan_type: 'free' }) as any
+      mockSupabaseAutenticado({ queries_this_month: 10, plan_type: 'free' }) as any
     )
 
     const res = await POST(crearRequest({ pregunta: '¿Qué arancel tiene el vino?' }))
-    expect(res.status).toBe(403)
+    expect(res.status).toBe(429)
     const json = await res.json()
-    expect(json.error).toContain('100')
-    expect(json.error).toContain('free')
+    expect(json.limitAlcanzado).toBe(true)
+    expect(json.error).toContain('10')
+    expect(json.error).toContain('gratuito')
   })
 
-  it('devuelve 403 cuando se supera el límite del plan pro (200 consultas)', async () => {
+  it('devuelve 429 cuando se supera el límite del plan pro (100)', async () => {
     vi.mocked(createClient).mockResolvedValue(
-      mockSupabaseAutenticado({ queries_this_month: 200, plan_type: 'pro' }) as any
+      mockSupabaseAutenticado({ queries_this_month: 100, plan_type: 'pro' }) as any
     )
 
     const res = await POST(crearRequest({ pregunta: '¿Qué arancel tiene el vino?' }))
-    expect(res.status).toBe(403)
+    expect(res.status).toBe(429)
     const json = await res.json()
-    expect(json.error).toContain('200')
+    expect(json.error).toContain('100')
+  })
+
+  it('devuelve 503 (falla cerrado) si el RPC de consumo falla', async () => {
+    const sb: any = mockSupabaseAutenticado()
+    sb.rpc = vi.fn().mockResolvedValue({ data: null, error: { message: 'down' } })
+    vi.mocked(createClient).mockResolvedValue(sb)
+
+    const res = await POST(crearRequest({ pregunta: '¿Qué arancel tiene el vino?' }))
+    expect(res.status).toBe(503)
+  })
+
+  it('reserva la consulta ANTES de llamar a Anthropic', async () => {
+    const sb: any = mockSupabaseAutenticado()
+    vi.mocked(createClient).mockResolvedValue(sb)
+    const order: string[] = []
+    sb.rpc = vi.fn().mockImplementation(async () => { order.push('rpc'); return { data: { allowed: true, used: 1 }, error: null } })
+    vi.mocked(Anthropic).mockImplementation(() => ({
+      messages: {
+        create: vi.fn().mockImplementation(async () => { order.push('llm'); throw new Error('skip') }),
+        stream: vi.fn().mockImplementation(() => { order.push('llm'); return { async *[Symbol.asyncIterator]() {} } }),
+      },
+    }) as any)
+
+    await (await POST(crearRequest({ pregunta: '¿Qué arancel tiene el vino?' }))).text()
+    expect(order[0]).toBe('rpc')
+    expect(order).toContain('llm')
   })
 })
 

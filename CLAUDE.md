@@ -140,11 +140,11 @@ Configuración centralizada en `lib/plans-config.js` → `getPlanConfig(planId)`
 | mercados | completo | completo | completo |
 
 ### Control de uso
-- **`lib/usage-limiter.js`** — `verificarLimite(supabase, userId, feature)` y `registrarUso(supabase, userId, feature)`
+- **`lib/usage-limiter.js`** — `consumirUso(supabase, userId, feature)` (reserva atómica vía RPC `consume_usage`) y `respuestaLimite(resultado)`
   Features: `simulador`, `comparador`, `nomenclador`, `operaciones`, `calculadora`
-  Columnas en `users_profile`: `*_this_month`. RPCs atómicos: `increment_*`
-- **`/api/consulta`** — límites de chat (`queries_this_month`, RPC `increment_queries`)
-- **`lib/monthly-reset.js`** — `aplicarResetMensual(supabase, userId, queriesResetDate)`: fuente única de verdad del reset mensual. La usan usage-limiter y /api/consulta.
+  Columnas en `users_profile`: `*_this_month`. RPC atómico `consume_usage` (ver `supabase/migrations/20261201000000_lock_users_profile.sql`)
+- **`/api/consulta`** — feature `consulta` vía `consumirUso` (reserva ANTES de llamar al LLM)
+- **`lib/monthly-reset.js`** — `aplicarResetMensual(supabase)` → RPC `apply_monthly_reset` (auth.uid()). `consume_usage` ya aplica el reset internamente.
 - Reset mensual on-the-fly basado en `queries_reset_date` — resetea TODOS los contadores a la vez
 - **`components/ui/UpgradePrompt.jsx`** — banner de upgrade. Props: `{ feature, limit, used }`
 
@@ -220,7 +220,7 @@ Panel de detalle extraído a `app/(app)/nomenclador/PanelDetalle.jsx`.
 ### Mercados — `app/(app)/mercados/`
 - Dólar (DolarApi), inflación/PBI (ArgentinaDatos), acciones (Yahoo Finance v8/chart), granos BCR (cron diario)
 - Accesible por deep-link; no está en el nav principal.
-- Cron: `GET /api/cron/bcr` — `0 15 * * *` UTC (12:00 AR). Auth: `x-vercel-cron: 1` o `Bearer <CRON_SECRET>`. Guarda en `granos_bcr`.
+- Cron: `GET /api/cron/bcr` — `0 15 * * *` UTC (12:00 AR). Auth: `Authorization: Bearer <CRON_SECRET>` (falla cerrado si no está definido). Guarda en `granos_bcr`.
 
 ### Pagos — `POST /api/webhooks/mercadopago`
 - Validación HMAC-SHA256 (x-signature + x-request-id + timestamp). Anti-replay: ventana de 5 min.
@@ -268,7 +268,7 @@ Panel de detalle extraído a `app/(app)/nomenclador/PanelDetalle.jsx`.
 - `lib/ntm-extended-lookup.js` — `resumenNTMCompleto(supabase, hs6, paisISO3)`: busca en `ntm_measures_affecting_argentina` y `ntm_measures_applied_by_argentina`. Usado en simulador y consulta.
 - `lib/preferencias-lookup.js` — `buscarPreferencias(ncm)`: consulta `acuerdos_importacion`, `acuerdos_generales`
 - `lib/plans-config.js` — `getPlanConfig(planId)`: devuelve límites y labels por plan
-- `lib/usage-limiter.js` — `verificarLimite(supabase, userId, feature)` / `registrarUso(supabase, userId, feature)`: control de uso mensual genérico (incluye `calculadora`)
+- `lib/usage-limiter.js` — `consumirUso(supabase, userId, feature)`: control de uso mensual genérico (incluye `calculadora`)
 - `lib/monthly-reset.js` — `aplicarResetMensual(...)` + `RESET_CONTADORES`: fuente única del reset mensual
 - `lib/calculadora/calc-importacion.js` — `calcularImportacion(supabase, params)`
 - `lib/data/medios-pago.js` — `getMedioPago(id)`: opciones de medios de pago para operaciones

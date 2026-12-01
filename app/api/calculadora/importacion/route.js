@@ -3,18 +3,13 @@ import { createClient } from '@/lib/supabase/server'
 import { createClient as createServiceClient } from '@supabase/supabase-js'
 import { calcularImportacion } from '@/lib/calculadora/calc-importacion'
 import { estimarLogistica } from '@/lib/calculadora/estimar-logistica'
-import { verificarLimite, registrarUso } from '@/lib/usage-limiter'
+import { consumirUso, respuestaLimite } from '@/lib/usage-limiter'
 
 export async function POST(request) {
   const supabaseUser = await createClient()
   const { data: { user }, error: authError } = await supabaseUser.auth.getUser()
   if (authError || !user) {
     return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
-  }
-
-  const { permitido, motivo, limitAlcanzado } = await verificarLimite(supabaseUser, user.id, 'calculadora')
-  if (!permitido) {
-    return NextResponse.json({ error: motivo, limitAlcanzado }, { status: 403 })
   }
 
   let body
@@ -40,6 +35,10 @@ export async function POST(request) {
   if (typeof valor_fob !== 'number' || valor_fob <= 0) {
     return NextResponse.json({ error: 'valor_fob debe ser mayor a 0' }, { status: 400 })
   }
+
+  // Atomic reserve of one plan unit (fails closed). Charged before the work runs.
+  const uso = await consumirUso(supabaseUser, user.id, 'calculadora')
+  if (!uso.permitido) return respuestaLimite(uso)
 
   const serviceClient = createServiceClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -77,7 +76,6 @@ export async function POST(request) {
       })
     }
 
-    await registrarUso(supabaseUser, user.id, 'calculadora')
     return NextResponse.json({ ok: true, data: { ...resultado, logistica } })
   } catch (err) {
     return NextResponse.json({ ok: false, error: err.message ?? 'Error de cálculo' }, { status: 400 })
