@@ -66,6 +66,9 @@ const ENV_REQUERIDAS = [
   'PINECONE_INDEX_NAME',
   'MERCADOPAGO_ACCESS_TOKEN',
   'MP_WEBHOOK_SECRET',
+  'CRON_SECRET',
+  'UPSTASH_REDIS_REST_URL',
+  'UPSTASH_REDIS_REST_TOKEN',
   'NEXT_PUBLIC_SITE_URL',
 ]
 
@@ -213,7 +216,7 @@ const middleware = leerArchivo(join(ROOT, 'middleware.js'))
 if (!middleware) {
   fail('middleware.js no encontrado')
 } else {
-  if (middleware.includes('RateLimiter')) ok('Rate limiting configurado')
+  if (middleware.includes('crearLimiter')) ok('Rate limiting configurado')
   else warn('Rate limiting no detectado en middleware')
 
   if (middleware.includes('updateSession')) ok('Sesión Supabase configurada')

@@ -1,9 +1,10 @@
 // app/api/cron/bcr/route.js
 // Cron job — scrapea BCR y guarda en Supabase
-// Ejecutado por Vercel Cron cada 30 minutos (ver vercel.json)
-// También se puede llamar manualmente: GET /api/cron/bcr
+// Ejecutado por Vercel Cron una vez por día a las 15:00 UTC (ver vercel.json)
+// Manual: GET /api/cron/bcr con header `Authorization: Bearer <CRON_SECRET>`
 
 import { createClient } from '@supabase/supabase-js'
+import { cronAutorizado } from '@/lib/cron-auth'
 
 function getServiceClient() {
   return createClient(
@@ -91,13 +92,11 @@ function scrapeBCR(html) {
 }
 
 export async function GET(request) {
-  // Allow calls from Vercel Cron OR with specific debug header
-  const isVercelCron = request.headers.get('x-vercel-cron') === '1'
-  const isDebug = request.headers.get('x-debug-cron') === 'true'
-  const isDev = process.env.NODE_ENV !== 'production'
-  
-  // Allow in dev, with debug header, or from Vercel Cron
-  if (!isDev && !isVercelCron && !isDebug) {
+  // Vercel Cron sends `Authorization: Bearer ${CRON_SECRET}`. Fails closed if unset.
+  if (!process.env.CRON_SECRET) {
+    console.error('[cron/bcr] CRON_SECRET no configurado — rechazando')
+  }
+  if (!cronAutorizado(request)) {
     return Response.json({ error: 'Unauthorized' }, { status: 401 })
   }
 

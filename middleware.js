@@ -1,6 +1,6 @@
 import { NextResponse }  from 'next/server'
 import { updateSession } from '@/lib/supabase/middleware'
-import { RateLimiter, getClientIp } from '@/lib/rate-limit'
+import { crearLimiter, getClientIp } from '@/lib/rate-limit'
 
 // ─────────────────────────────────────────────────────────────
 // RATE LIMITING POR IP — configuración por prefijo de ruta
@@ -26,10 +26,10 @@ const REGLAS = [
   { prefijo: '/api',           limite: 100, ventanaMs: 60_000 },
 ]
 
-// Un RateLimiter por regla (instancias persistentes mientras vive el proceso)
+// Un limiter por regla (Upstash si está configurado; si no, memoria por instancia)
 const limiters = REGLAS.map(r => ({
   prefijo:  r.prefijo,
-  limiter:  new RateLimiter({ limite: r.limite, ventanaMs: r.ventanaMs }),
+  limiter:  crearLimiter({ limite: r.limite, ventanaMs: r.ventanaMs, prefijo: `mw:${r.prefijo}` }),
   limite:   r.limite,
   ventanaMs: r.ventanaMs,
 }))
@@ -57,7 +57,7 @@ export async function middleware(request) {
     if (regla) {
       const ip     = getClientIp(request)
       const clave  = `${regla.prefijo}:${ip}`
-      const result = regla.limiter.check(clave)
+      const result = await regla.limiter.check(clave)
 
       if (!result.permitido) {
         const resetEnSeg = Math.ceil((result.resetAt - Date.now()) / 1000)

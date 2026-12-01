@@ -1,4 +1,7 @@
 /**
+ * LEGACY: loads the old `preferencias_arancelarias` table (NALADISA). The app now
+ * reads `acuerdos_importacion` instead; this script is not part of the DB rebuild.
+ *
  * importar-acuerdos.js
  *
  * Importa el archivo acuerdos_estructurados.xlsx a la tabla
@@ -22,7 +25,11 @@ const { createClient } = require('@supabase/supabase-js')
 // CONFIGURACIÓN
 // ─────────────────────────────────────────────────────────────
 
-const EXCEL_PATH = 'C:\\Users\\Pablo\\trade-ai-data\\2-acuerdos\\acuerdos_estructurados.xlsx'
+if (!process.env.DATA_DIR) {
+  console.error('Set DATA_DIR to the folder that contains 2-acuerdos/')
+  process.exit(1)
+}
+const EXCEL_PATH = path.join(process.env.DATA_DIR, '2-acuerdos', 'acuerdos_estructurados.xlsx')
 const HOJA       = 'Consolidado'
 const BATCH_SIZE = 1000   // filas por INSERT
 const LOG_PROGRESO = 5000 // mostrar progreso cada N filas

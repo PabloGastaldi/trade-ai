@@ -7,11 +7,10 @@ import { buscarBarrerasNTM, formatearBarrerasNTM, resolverISO3 } from '@/lib/ntm
 import { resumenNTMCompleto } from '@/lib/ntm-extended-lookup'
 import { buscarEnPinecone } from '@/lib/pinecone-search'
 import { sanitizarPregunta } from '@/lib/utils/sanitize'
-import { RateLimiter } from '@/lib/rate-limit'
+import { crearLimiter } from '@/lib/rate-limit'
 import { SYSTEM_PROMPT } from '@/lib/prompts/system-prompt'
 import { GUIA_IMPORTACION } from '@/lib/prompts/guia-importacion'
-import { getPlanConfig } from '@/lib/plans-config'
-import { aplicarResetMensual } from '@/lib/monthly-reset'
+import { consumirUso, respuestaLimite } from '@/lib/usage-limiter'
 
 // ─────────────────────────────────────────────
 // RATE LIMITING POR USUARIO (2da capa)
@@ -19,10 +18,10 @@ import { aplicarResetMensual } from '@/lib/monthly-reset'
 // para que un usuario autenticado no acapare el cupo.
 // Máximo 10 consultas por minuto por cuenta.
 // ─────────────────────────────────────────────
-const userRateLimiter = new RateLimiter({ limite: 10, ventanaMs: 60_000 })
+const userRateLimiter = crearLimiter({ limite: 10, ventanaMs: 60_000, prefijo: 'consulta-user' })
 
-function verificarRateLimit(userId) {
-  return userRateLimiter.check(userId).permitido
+async function verificarRateLimit(userId) {
+  return (await userRateLimiter.check(userId)).permitido
 }
 
 // ─────────────────────────────────────────────
@@ -108,55 +107,20 @@ export async function POST(request) {
   const userId = user.id
 
   // ── 3. Rate limiting ─────────────────────────
-  if (!verificarRateLimit(userId)) {
+  if (!(await verificarRateLimit(userId))) {
     return NextResponse.json(
       { error: 'Demasiadas solicitudes. Esperá un minuto antes de volver a consultar.' },
       { status: 429 }
     )
   }
 
-  // ── 4. Verificar límite mensual del plan ──────
-  // Usa la tabla users_profile que tiene plan_type y queries_this_month.
-  let planUsuario = 'free'
-  let perfilUsuario = null
-  let seReinicio = false
-
-  try {
-    const { data: perfil, error: perfilError } = await supabase
-      .from('users_profile')
-      .select('plan_type, queries_this_month, queries_reset_date')
-      .eq('id', userId)
-      .single()
-
-    if (perfilError) throw perfilError
-
-    perfilUsuario  = perfil
-    planUsuario    = perfil?.plan_type ?? 'free'
-
-    // Reset on-the-fly si el ciclo mensual venció (fuente única de verdad)
-    seReinicio = await aplicarResetMensual(supabase, userId, perfil?.queries_reset_date)
-    const consultasEsteMes = seReinicio ? 0 : (perfil?.queries_this_month ?? 0)
-
-    const planConfig = getPlanConfig(planUsuario)
-    const limiteConsulta = planConfig.limits.consulta.monthly
-    const limite = limiteConsulta ?? Infinity
-
-    if (limite !== Infinity && consultasEsteMes >= limite) {
-      return NextResponse.json(
-        {
-          error: `Alcanzaste el límite de ${limite} consultas mensuales de tu plan ${planUsuario === 'free' ? 'gratuito' : planUsuario}. Actualizá tu plan para continuar.`,
-          limitAlcanzado: true,
-        },
-        { status: 429 }
-      )
-    }
-  } catch (err) {
-    console.error('[consulta] Error verificando límite de plan:', err)
-    return NextResponse.json(
-      { error: 'Error al verificar tu cuenta. Intentá de nuevo.' },
-      { status: 500 }
-    )
-  }
+  // ── 4. Reservar una consulta del plan (atómico, ANTES de llamar al LLM) ──
+  // consume_usage resetea el ciclo si venció, verifica el límite e incrementa en
+  // una sola sentencia SQL. Si el cliente aborta el stream igual queda cobrado.
+  // Si el LLM falla no se devuelve la unidad (decisión de simplicidad).
+  // Falla cerrado: un error técnico deniega con 503.
+  const uso = await consumirUso(supabase, userId, 'consulta')
+  if (!uso.permitido) return respuestaLimite(uso)
 
   // ── 5. Clasificar la consulta con Haiku ──────
   // Llamada barata (~$0.0006) que extrae producto, destino y complejidad
@@ -510,18 +474,6 @@ Ejemplos:
         })
       } catch (dbErr) {
         console.error('[consulta] Error guardando en queries_log:', dbErr)
-      }
-
-      // ── 11. Incrementar contador de consultas ────
-      // Si el mes se reinició durante este request, la base ya tiene 0 → incrementar desde 0
-      try {
-        const baseContador = seReinicio ? 0 : (perfilUsuario?.queries_this_month ?? 0)
-        await supabase
-          .from('users_profile')
-          .update({ queries_this_month: baseContador + 1 })
-          .eq('id', userId)
-      } catch (dbErr) {
-        console.error('[consulta] Error incrementando queries_this_month:', dbErr)
       }
     },
   })

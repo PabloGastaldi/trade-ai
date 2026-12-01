@@ -358,9 +358,9 @@ function SeccionAranceles({ resultado }) {
           <ArancelRow label="Der. Importación Intrazona (DII)" valor={pct(aranceles.dii)} />
           <ArancelRow label="Tasa de Estadística" valor={pct(aranceles.te)} />
           <ArancelRow label="IVA" valor={pct(aranceles.iva)} highlight />
-          <ArancelRow label="IVA Adicional" valor={pct(aranceles.iva_ad)} />
-          <ArancelRow label="Percepción Ganancias" valor={pct(aranceles.gan)} />
-          <ArancelRow label="Percepción IIBB" valor={pct(aranceles.iibb)} />
+          <ArancelRow label="IVA Adicional" valor={aranceles.iva_ad == null ? 'Según régimen' : pct(aranceles.iva_ad)} />
+          <ArancelRow label="Percepción Ganancias" valor={aranceles.gan == null ? 'Según régimen' : pct(aranceles.gan)} />
+          <ArancelRow label="Percepción IIBB" valor={aranceles.iibb == null ? 'Según régimen' : pct(aranceles.iibb)} />
         </div>
 
         {tienePreferencia && (
@@ -390,7 +390,9 @@ function SeccionAranceles({ resultado }) {
 
         {!tienePreferencia && (
           <p className="font-body text-xs text-ink-subtle mt-2">
-            No se encontraron preferencias arancelarias para {pais.nombre_es} con este NCM.
+            {preferencias.datos_disponibles === false
+              ? `Todavía no tenemos cargadas las preferencias arancelarias por producto para ${pais.nombre_es}: el arancel mostrado es el general.`
+              : `No se encontraron preferencias arancelarias para ${pais.nombre_es} con este NCM.`}
           </p>
         )}
       </Collapsible>

@@ -20,14 +20,14 @@ y no dominan comercio exterior. El producto los guía sin exponer jerga aduanera
 
 **Exportación:** la funcionalidad de exportación fue eliminada del producto en v2.
 Las tablas `aranceles_exportacion`, `acuerdos_exportacion` y `destination_tariffs`
-siguen existiendo en la base de datos pero no tienen consumidores activos en código.
+no se recrearon al reconstruir la base (no tienen consumidores activos en código).
 `ntm_measures_affecting_argentina` y `ntm_measures_applied_by_argentina` sí se usan
 (vía `lib/ntm-extended-lookup.js`) para el contexto NTM del simulador y el copiloto.
 
 ## Stack tecnológico
 - Frontend: Next.js 14 (App Router) desplegado en Vercel
 - Backend: API Routes de Next.js (Node.js)
-- Base de datos: Supabase (PostgreSQL cloud) — proyecto: dinjztjipjazwzbgjiix
+- Base de datos: Supabase (PostgreSQL cloud). El proyecto original se borró; la base se reconstruye con `docs/database.md` (migraciones + `npm run db:build-seeds` / `db:load`)
 - RAG: Pinecone (índice trade-ai-docs, modelo integrado llama-text-embed-v2)
 - IA: Claude API (Haiku 4.5 para TODO — clasificación y respuestas)
   - Token budget dinámico: simple=800, media=2000, compleja=3000 (techos, no objetivos)
@@ -61,41 +61,40 @@ Error:           text-red-400, bg-red-500/10
 
 ## Datasets disponibles
 
-### 1. Nomenclatura NCM — schema completo (33.019 filas, todos los capítulos 01-97)
-- `ncm` — 33.019 filas. PK: `codigo_ncm` (TEXT, 11 dígitos sin puntos, ej: `29339141000`)
-  Campos: `seccion`, `capitulo`, `partida`, `descripcion`
-- `aranceles_importacion` — 33.017 filas. FK → `ncm.codigo_ncm`
-  Campos: `aec`, `die`, `dii`, `te`, `iva`, `iva_ad`, `gan`, `iibb`
-- `aranceles_exportacion` — 32.950 filas. FK → `ncm.codigo_ncm`. **Sin uso activo en código.**
-  Campos: `derecho_exportacion`, `reintegro`
-- `acuerdos_importacion` — 1.439.634 filas. FK → `ncm.codigo_ncm`
+> Estado tras la reconstrucción de la base (ver `docs/database.md`): datos NCM 2022 de 8 dígitos,
+> `acuerdos_importacion` vacía, tablas de exportación no recreadas.
+
+### 1. Nomenclatura NCM — schema (10.433 posiciones de 8 dígitos, capítulos 01-97)
+- `ncm` — 10.433 filas. PK: `codigo_ncm` (TEXT, 11 dígitos sin puntos = 8 dígitos NCM + `000`, ej: `85171300000`)
+  Campos: `seccion` (romano), `capitulo`, `partida`, `descripcion` (cadena jerárquica `A > B > C`)
+- `aranceles_importacion` — 10.433 filas. FK → `ncm.codigo_ncm`
+  Campos: `aec`, `die`, `dii`, `te`, `iva`, `iva_ad`, `gan`, `iibb`. Solo `aec` y `die` vienen del CSV;
+  `iva=21`, `te=3`, `dii=0` son defaults explícitos y `iva_ad/gan/iibb` quedan NULL (el cálculo usa 20/6/2,5 solo ante NULL) (ver `docs/database.md`)
+- `acuerdos_importacion` — **VACÍA** (datos de preferencias perdidos). FK → `ncm.codigo_ncm`
   Campos: `bloque`, `pais` (nombre en español), `codigo_acuerdo`, `porcentaje` (0-100, % de preferencia), `nomenclatura`, `ncm_acuerdo`
-- `acuerdos_exportacion` — 1.226.594 filas. Misma estructura que `acuerdos_importacion`. **Sin uso activo en código.**
-- `acuerdos_generales` — 4 filas. TLC de cobertura total (sin NCM específico)
-  Campos: `acuerdo_id`, `pais`, `tipo`, `notas`
-- `preferencias_arancelarias` — tabla VIEJA (NALADISA) — NO usar en código nuevo
+- `acuerdos_generales` — 4 filas reconstruidas (ACE-35 Chile; MERCOSUR Brasil/Uruguay/Paraguay). TLC de cobertura total
+  Campos: `acuerdo_id`, `pais`, `tipo`, `cobertura`, `notas`
+- Tablas de exportación y `preferencias_arancelarias` (legacy): no recreadas
 
 **Normalización NCM:** usar siempre `normalizarCodigoNCM()` de `lib/ncm-lookup.js`.
 El campo `pais` en acuerdos es nombre en español — cruzar con `country_codes.name_es` para resolver desde ISO3.
 
 ### 2. Barreras no arancelarias — UNCTAD TRAINS
-- `ntm_measures` — 199.165 filas filtradas para Argentina
+- `ntm_measures` — 199.165 filas filtradas para Argentina (flags normalizados a 0/1)
   Campos: `reporter`, `partner`, `hs_code` (6 dígitos), `ntm_code`, `ntm_full_coverage`, `ntm_partial_coverage`, `ntm_all`, `ntm_non_h`
   Categorías NTM principales: A=SPS, B=TBT, C=Inspección preembarque, E=Licencias/cuotas, P=Medida de exportación
   Usada en: `/api/simulador`, `/api/consulta` (vía `lib/ntm-lookup.js`)
-- `ntm_measures_affecting_argentina` — barreras que terceros países aplican a productos argentinos
-  Columnas: `hs_code`, `pais_que_aplica`, `tipo_medida`, `ntm_code`.
+- `ntm_measures_affecting_argentina` — 326.036 filas. Barreras que terceros países aplican a productos argentinos
+  Columnas: `hs_code`, `pais_que_aplica` (ISO3), `tipo_medida` (etiqueta legible), `cobertura`, `ntm_code`.
   Usada en: `lib/ntm-extended-lookup.js` → `/api/simulador`, `/api/consulta`, `nomenclador/PanelDetalle.jsx`
-- `ntm_measures_applied_by_argentina` — barreras que Argentina aplica a importaciones de otros países
-  Columnas: `hs_code`, `pais_afectado`, `tipo_medida`, `ntm_code`.
+- `ntm_measures_applied_by_argentina` — 89.691 filas. Barreras que Argentina aplica a importaciones de otros países
+  Columnas: `hs_code`, `pais_afectado` (ISO3), `tipo_medida`, `cobertura`, `ntm_code`.
   Usada en: `lib/ntm-extended-lookup.js` → `/api/simulador`, `/api/consulta`
-- `ntm_measures_summary_by_country` — resumen agregado de medidas por país/HS. Sin uso activo en el código.
-- `country_codes` — mapeo ISO3 → nombre en español/inglés. Campos: `iso3`, `name_es`, `name_en`
+- `ntm_measures_summary_by_country` — no recreada (sin uso en código).
+- `country_codes` — 251 filas (ISO 3166-1 + `EUN`, `XKX`). Campos: `iso3`, `name_es`, `name_en`
 
-### 3. Aranceles en destino (tabla existente, sin uso activo en código)
-- `destination_tariffs` — 122.220 filas. Fuente: WITS/ITC, HS 6 dígitos, AVE%
-  Campos: `hs_code` (6 dígitos), `partner_iso3`, `ave_pct`, `reporting_country`, `ave_rate`, `num_tariff_lines`, `year`, `source`
-  **Sin consumidor de código activo.** La tabla existe en la DB; `lib/destination-tariffs-lookup.js` fue eliminado.
+### 3. Aranceles en destino
+- `destination_tariffs` — no recreada tras la reconstrucción (sin consumidores en código).
 
 ### 4. Tablas operativas
 - `documentos_requeridos` — 50 filas. Checklist por `tipo_operacion` + `regimen`. Filtros opcionales: `ncm_patron`, `pais_patron`
@@ -107,12 +106,11 @@ El campo `pais` en acuerdos es nombre en español — cruzar con `country_codes.
 
 ## Estructura de la base de datos
 
-**Tablas NCM:** `ncm`, `aranceles_importacion`, `acuerdos_importacion`, `acuerdos_generales`
-**Tablas NCM (sin uso activo):** `aranceles_exportacion`, `acuerdos_exportacion`
-**Tablas NTM:** `ntm_measures`, `ntm_measures_affecting_argentina`, `ntm_measures_applied_by_argentina`, `ntm_measures_summary_by_country` (sin uso activo)
-**Tablas operativas:** `documentos_requeridos`, `regimen_intervenciones`, `restricciones_regimenes`
-**Tablas auxiliares:** `country_codes`, `preferencias_arancelarias` (legacy, no usar), `destination_tariffs` (sin uso activo en código)
-**Tablas de app:** `users_profile`, `queries_log`, `documents_registry`, `user_products`, `operations`
+**Tablas NCM:** `ncm`, `aranceles_importacion`, `acuerdos_importacion` (vacía), `acuerdos_generales`
+**Tablas NTM:** `ntm_measures`, `ntm_measures_affecting_argentina`, `ntm_measures_applied_by_argentina`
+**Tablas operativas:** `documentos_requeridos`, `regimen_intervenciones`, `restricciones_regimenes`, `productos_regimen` (vacía)
+**Tablas auxiliares:** `country_codes`
+**Tablas de app:** `users_profile`, `queries_log`, `documents_registry`, `user_products`, `operations`, `operation_documents`, `operation_timeline`
 **Tablas de mercados:** `granos_bcr` — cacheado por cron diario (fetched_at, fecha_bcr, granos JSON)
 
 **IMPORTANTE — búsquedas por codigo_ncm:** El campo `codigo_ncm` es tipo TEXT en Supabase.
@@ -140,11 +138,11 @@ Configuración centralizada en `lib/plans-config.js` → `getPlanConfig(planId)`
 | mercados | completo | completo | completo |
 
 ### Control de uso
-- **`lib/usage-limiter.js`** — `verificarLimite(supabase, userId, feature)` y `registrarUso(supabase, userId, feature)`
+- **`lib/usage-limiter.js`** — `consumirUso(supabase, userId, feature)` (reserva atómica vía RPC `consume_usage`) y `respuestaLimite(resultado)`
   Features: `simulador`, `comparador`, `nomenclador`, `operaciones`, `calculadora`
-  Columnas en `users_profile`: `*_this_month`. RPCs atómicos: `increment_*`
-- **`/api/consulta`** — límites de chat (`queries_this_month`, RPC `increment_queries`)
-- **`lib/monthly-reset.js`** — `aplicarResetMensual(supabase, userId, queriesResetDate)`: fuente única de verdad del reset mensual. La usan usage-limiter y /api/consulta.
+  Columnas en `users_profile`: `*_this_month`. RPC atómico `consume_usage` (ver `supabase/migrations/20261201000000_lock_users_profile.sql`)
+- **`/api/consulta`** — feature `consulta` vía `consumirUso` (reserva ANTES de llamar al LLM)
+- **`lib/monthly-reset.js`** — `aplicarResetMensual(supabase)` → RPC `apply_monthly_reset` (auth.uid()). `consume_usage` ya aplica el reset internamente.
 - Reset mensual on-the-fly basado en `queries_reset_date` — resetea TODOS los contadores a la vez
 - **`components/ui/UpgradePrompt.jsx`** — banner de upgrade. Props: `{ feature, limit, used }`
 
@@ -220,7 +218,7 @@ Panel de detalle extraído a `app/(app)/nomenclador/PanelDetalle.jsx`.
 ### Mercados — `app/(app)/mercados/`
 - Dólar (DolarApi), inflación/PBI (ArgentinaDatos), acciones (Yahoo Finance v8/chart), granos BCR (cron diario)
 - Accesible por deep-link; no está en el nav principal.
-- Cron: `GET /api/cron/bcr` — `0 15 * * *` UTC (12:00 AR). Auth: `x-vercel-cron: 1` o `Bearer <CRON_SECRET>`. Guarda en `granos_bcr`.
+- Cron: `GET /api/cron/bcr` — `0 15 * * *` UTC (12:00 AR). Auth: `Authorization: Bearer <CRON_SECRET>` (falla cerrado si no está definido). Guarda en `granos_bcr`.
 
 ### Pagos — `POST /api/webhooks/mercadopago`
 - Validación HMAC-SHA256 (x-signature + x-request-id + timestamp). Anti-replay: ventana de 5 min.
@@ -268,7 +266,7 @@ Panel de detalle extraído a `app/(app)/nomenclador/PanelDetalle.jsx`.
 - `lib/ntm-extended-lookup.js` — `resumenNTMCompleto(supabase, hs6, paisISO3)`: busca en `ntm_measures_affecting_argentina` y `ntm_measures_applied_by_argentina`. Usado en simulador y consulta.
 - `lib/preferencias-lookup.js` — `buscarPreferencias(ncm)`: consulta `acuerdos_importacion`, `acuerdos_generales`
 - `lib/plans-config.js` — `getPlanConfig(planId)`: devuelve límites y labels por plan
-- `lib/usage-limiter.js` — `verificarLimite(supabase, userId, feature)` / `registrarUso(supabase, userId, feature)`: control de uso mensual genérico (incluye `calculadora`)
+- `lib/usage-limiter.js` — `consumirUso(supabase, userId, feature)`: control de uso mensual genérico (incluye `calculadora`)
 - `lib/monthly-reset.js` — `aplicarResetMensual(...)` + `RESET_CONTADORES`: fuente única del reset mensual
 - `lib/calculadora/calc-importacion.js` — `calcularImportacion(supabase, params)`
 - `lib/data/medios-pago.js` — `getMedioPago(id)`: opciones de medios de pago para operaciones
@@ -363,6 +361,6 @@ matriculado o un profesional de comercio exterior."
 - Windows 11, PowerShell, VS Code
 - Puerto dev: 3000 (Next.js)
 - Base de datos: Supabase cloud
-- Datos locales: C:\Users\Pablo\scripts-locales\scraper-ncm\data\ (archivos JSON de NCM, aranceles, acuerdos)
+- Datos locales: carpeta `trade-ai-data` fuera del repo, indicada con la variable `DATA_DIR` (ver `docs/database.md`)
 - Build: `npm run build` — verificar siempre antes de considerar un cambio listo
 - Dev: `npm run dev`

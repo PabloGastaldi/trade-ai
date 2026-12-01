@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createClient as createServiceClient } from '@supabase/supabase-js'
-import { verificarLimite, registrarUso } from '@/lib/usage-limiter'
+import { consumirUso, respuestaLimite } from '@/lib/usage-limiter'
 import { normalizarCodigoNCM } from '@/lib/ncm-lookup'
 import { INCOTERMS, CURRENCIES, TRANSPORT_MODES } from '@/lib/constants'
 
@@ -26,17 +26,6 @@ export async function POST(request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError || !user) {
     return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
-  }
-
-  // Verificar límite del plan
-  try {
-    const { permitido, motivo, limitAlcanzado } = await verificarLimite(supabase, user.id, 'operaciones')
-    if (!permitido) {
-      return NextResponse.json({ error: motivo, limitAlcanzado }, { status: 429 })
-    }
-  } catch (limErr) {
-    console.error('[operaciones] verificarLimite exception:', limErr?.message)
-    // No bloquear por error técnico en verificación
   }
 
   let body
@@ -77,9 +66,21 @@ export async function POST(request) {
     return NextResponse.json({ error: 'transport_mode inválido' }, { status: 400 })
   }
 
+  // Atomic reserve of one plan unit (fails closed). Charged before the work runs.
+  const uso = await consumirUso(supabase, user.id, 'operaciones')
+  if (!uso.permitido) return respuestaLimite(uso)
+
+  // product_id comes from the body and the insert below bypasses RLS: it must belong to the caller.
+  if (product_id) {
+    const { data: producto } = await supabase.from('user_products').select('id').eq('id', product_id).maybeSingle()
+    if (!producto) return NextResponse.json({ error: 'product_id inválido' }, { status: 400 })
+  }
+
   const status = 'impo_orden_compra'
 
-  const { data, error: insertError } = await supabase
+  // Insert with the service role: clients have no INSERT on operations (plan quota cannot be
+  // bypassed through PostgREST). Auth + quota already passed; user_id comes from the session.
+  const { data, error: insertError } = await getServiceClient()
     .from('operations')
     .insert({
       user_id:             user.id,
@@ -106,12 +107,6 @@ export async function POST(request) {
   if (insertError) {
     console.error('[operaciones] Error al insertar:', insertError.message)
     return NextResponse.json({ error: 'Error al crear la operación', detail: insertError.message }, { status: 500 })
-  }
-
-  try {
-    await registrarUso(supabase, user.id, 'operaciones')
-  } catch (regErr) {
-    console.error('[operaciones] registrarUso exception:', regErr?.message)
   }
 
   // Generar checklist automático (espera hasta 5s, no bloquea si falla)

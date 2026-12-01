@@ -213,7 +213,11 @@ function ProductStep({ onSelect }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ producto: texto.trim(), estado: 'terminado' }),
       })
-      const json = await res.json()
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setNota(json.error ?? 'No se pudo clasificar el producto. Probá de nuevo.')
+        return
+      }
       setCandidatos(json.candidatos ?? [])
       setNota(json.nota ?? null)
     } catch {

@@ -89,10 +89,12 @@ Copiá `.env.example` como `.env.local` y completá cada valor:
 | `SUPABASE_SERVICE_ROLE_KEY` | Clave de servicio de Supabase (solo servidor, nunca al browser) |
 | `PINECONE_API_KEY` | API key de Pinecone |
 | `PINECONE_INDEX_NAME` | Nombre del índice vectorial en Pinecone |
-| `PINECONE_ENVIRONMENT` | Región del índice Pinecone (ej: us-east-1) |
 | `ANTHROPIC_API_KEY` | API key de Anthropic para acceder a Claude |
-| `NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY` | Public key de MercadoPago (usada en el frontend) |
 | `MERCADOPAGO_ACCESS_TOKEN` | Access token de MercadoPago (solo servidor) |
+| `MP_WEBHOOK_SECRET` | Secreto para validar la firma HMAC de los webhooks de MercadoPago (obligatorio en producción) |
+| `CRON_SECRET` | Secreto del cron (`Authorization: Bearer`); Vercel lo envía solo si está definido. Sin él, `/api/cron/*` rechaza todo |
+| `UPSTASH_REDIS_REST_URL` | URL REST de Upstash Redis para el rate limiting (Vercel Marketplace). Opcional en dev |
+| `UPSTASH_REDIS_REST_TOKEN` | Token REST de Upstash Redis. Opcional en dev |
 | `NEXT_PUBLIC_SITE_URL` | URL base del sitio (localhost en desarrollo, dominio en producción) |
 
 ---

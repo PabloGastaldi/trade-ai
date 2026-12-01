@@ -2,8 +2,6 @@ import { createClient } from '@/lib/supabase/server'
 import { NextResponse } from 'next/server'
 
 const VALID_STATUSES = [
-  'expo_preparacion', 'expo_documentacion', 'expo_docs_completos', 'expo_oficializado',
-  'expo_verificacion', 'expo_embarcado', 'expo_cobro_pendiente', 'expo_cerrada',
   'impo_orden_compra', 'impo_en_transito', 'impo_arribada', 'impo_despacho_proceso',
   'impo_oficializado', 'impo_verificacion', 'impo_librada', 'impo_pago_pendiente', 'impo_cerrada',
 ]

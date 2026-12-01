@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { createClient as createAuthClient } from '@/lib/supabase/server'
 import { createClient } from '@supabase/supabase-js'
 import { normalizarCodigoNCM } from '@/lib/ncm-lookup'
-import { verificarLimite, registrarUso } from '@/lib/usage-limiter'
+import { consumirUso, respuestaLimite } from '@/lib/usage-limiter'
 import { resumenNTMCompleto } from '@/lib/ntm-extended-lookup'
 
 function getServiceClient() {
@@ -23,11 +23,6 @@ export async function POST(request) {
   }
 
   // Verificar límite del plan
-  const { permitido, motivo, limitAlcanzado } = await verificarLimite(authSupabase, user.id, 'simulador')
-  if (!permitido) {
-    return NextResponse.json({ error: motivo, limitAlcanzado }, { status: 429 })
-  }
-
   let body
   try {
     body = await request.json()
@@ -49,6 +44,10 @@ export async function POST(request) {
     return NextResponse.json({ error: 'Código NCM inválido o incompleto (se requieren 11 dígitos)' }, { status: 400 })
   }
   const codigo_ncm = normalizado.codigoNCM
+
+  // Atomic reserve of one plan unit (fails closed). Charged before the work runs.
+  const uso = await consumirUso(authSupabase, user.id, 'simulador')
+  if (!uso.permitido) return respuestaLimite(uso)
 
   const supabase = getServiceClient()
 
@@ -76,6 +75,7 @@ export async function POST(request) {
     restriccionesResult,
     ntmResult,
     ntmExtendedResult,
+    acuerdosProbeResult,
   ] = await Promise.all([
     // 1. Datos base NCM
     supabase.from('ncm')
@@ -132,6 +132,10 @@ export async function POST(request) {
     // 9. NTM extended (barreras argentinas)
     resumenNTMCompleto(supabase, codigo_ncm.slice(0, 6), pais_iso3.toUpperCase(), 'importacion')
       .catch(() => ({ barreras_en_destino: [], barreras_argentinas: [], total: 0 })),
+
+    // 10. ¿Hay datos de preferencias cargados? (la tabla puede estar vacía). Evita afirmar
+    //     "sin preferencia" cuando en realidad no tenemos el dato.
+    supabase.from('acuerdos_importacion').select('id').limit(1),
   ])
 
   if (ncmResult.error || !ncmResult.data) {
@@ -247,6 +251,8 @@ export async function POST(request) {
 
     preferencias: {
       tiene_preferencia: mejorAcuerdo !== null || tlcGeneral !== null,
+      // false => la tabla acuerdos_importacion está vacía: "sin preferencia" significaría "dato no disponible"
+      datos_disponibles: (acuerdosProbeResult?.data?.length ?? 0) > 0,
       acuerdos: acuerdos,
       mejor_preferencia: mejorAcuerdo?.porcentaje ?? null,
       arancel_efectivo: Math.round(arancelEfectivo * 100) / 100,
@@ -273,6 +279,5 @@ export async function POST(request) {
     warnings,
   }
 
-  await registrarUso(authSupabase, user.id, 'simulador')
   return NextResponse.json(response)
 }

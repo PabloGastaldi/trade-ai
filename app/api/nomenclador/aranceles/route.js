@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
+import { createClient as createAuthClient } from '@/lib/supabase/server'
 import { normalizarCodigoNCM } from '@/lib/ncm-lookup'
 
 function getServiceClient() {
@@ -10,6 +11,13 @@ function getServiceClient() {
 }
 
 export async function GET(request) {
+  // Auth required (cheap read, but not meant to be public)
+  const authSupabase = await createAuthClient()
+  const { data: { user }, error: authError } = await authSupabase.auth.getUser()
+  if (authError || !user) {
+    return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
+  }
+
   const { searchParams } = new URL(request.url)
   const ncm = searchParams.get('ncm')
 
