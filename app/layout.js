@@ -1,15 +1,21 @@
 import { SpeedInsights } from '@vercel/speed-insights/next'
+import { Inter, JetBrains_Mono } from 'next/font/google'
 import './globals.css'
+
+// Self-hosted at build time (no request to fonts.googleapis.com, no CSP exception needed).
+// The CSS variables are consumed by --font-body/--font-mono in globals.css (see tailwind.config.js).
+const inter = Inter({ subsets: ['latin'], weight: ['400', '500', '600'], display: 'swap', variable: '--font-inter' })
+const jetbrainsMono = JetBrains_Mono({ subsets: ['latin'], weight: ['400', '500'], display: 'swap', variable: '--font-jetbrains' })
 
 export const metadata = {
   icons: { icon: '/favicon.ico' },
-  title: 'trade.ai — Inteligencia para el comercio exterior',
+  title: 'trade.ai — Importá con claridad',
   description:
-    'Consultá aranceles, normativa y documentos de comercio exterior argentino con inteligencia artificial. Respuestas respaldadas por fuentes oficiales.',
-  keywords: 'comercio exterior, aranceles, NCM, exportación, importación, Argentina, aduana',
+    'Describí tu producto, elegí el origen y sabé cuánto te sale puesto en Argentina, qué necesitás para importarlo y si conviene. Estimaciones orientativas basadas en fuentes oficiales.',
+  keywords: 'importación, importar a Argentina, costo de importación, aranceles, NCM, aduana, PYMEs, comercio exterior',
   openGraph: {
     title: 'trade.ai',
-    description: 'Inteligencia para el comercio exterior argentino',
+    description: 'Importá con claridad: costo, requisitos y origen en un solo informe',
     type: 'website',
   },
 }
@@ -21,15 +27,7 @@ export const viewport = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="es">
-      <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
-          rel="stylesheet"
-        />
-      </head>
+    <html lang="es" className={`${inter.variable} ${jetbrainsMono.variable}`}>
       <body>
         {children}
         <SpeedInsights />

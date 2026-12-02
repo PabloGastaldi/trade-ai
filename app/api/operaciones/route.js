@@ -1,17 +1,9 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import { createClient as createServiceClient } from '@supabase/supabase-js'
-import { consumirUso, respuestaLimite } from '@/lib/usage-limiter'
+import { createServiceClient } from '@/lib/supabase/service'
+import { consumirUso, devolverUso, respuestaLimite } from '@/lib/usage-limiter'
 import { normalizarCodigoNCM } from '@/lib/ncm-lookup'
 import { INCOTERMS, CURRENCIES, TRANSPORT_MODES } from '@/lib/constants'
-
-function getServiceClient() {
-  return createServiceClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL,
-    process.env.SUPABASE_SERVICE_ROLE_KEY,
-    { auth: { persistSession: false, autoRefreshToken: false } }
-  )
-}
 
 const VALID_OPERATION_TYPES = ['importacion']
 const VALID_INCOTERMS = INCOTERMS
@@ -20,6 +12,7 @@ const VALID_TRANSPORT = TRANSPORT_MODES
 
 // POST /api/operaciones — crea una operación validando el límite del plan
 export async function POST(request) {
+  let reservedFor = null // user id with a unit reserved; refunded on server-side failure
   try {
   const supabase = await createClient()
 
@@ -69,6 +62,7 @@ export async function POST(request) {
   // Atomic reserve of one plan unit (fails closed). Charged before the work runs.
   const uso = await consumirUso(supabase, user.id, 'operaciones')
   if (!uso.permitido) return respuestaLimite(uso)
+  reservedFor = user.id
 
   // product_id comes from the body and the insert below bypasses RLS: it must belong to the caller.
   if (product_id) {
@@ -80,7 +74,7 @@ export async function POST(request) {
 
   // Insert with the service role: clients have no INSERT on operations (plan quota cannot be
   // bypassed through PostgREST). Auth + quota already passed; user_id comes from the session.
-  const { data, error: insertError } = await getServiceClient()
+  const { data, error: insertError } = await createServiceClient()
     .from('operations')
     .insert({
       user_id:             user.id,
@@ -106,6 +100,7 @@ export async function POST(request) {
 
   if (insertError) {
     console.error('[operaciones] Error al insertar:', insertError.message)
+    await devolverUso(user.id, 'operaciones')
     return NextResponse.json({ error: 'Error al crear la operación', detail: insertError.message }, { status: 500 })
   }
 
@@ -117,7 +112,7 @@ export async function POST(request) {
       const ncm = normalizado?.codigoNCM ?? data.ncm_code
       const tipoOp = data.operation_type
 
-      const svc = getServiceClient()
+      const svc = createServiceClient()
 
       // Para courier_comercial/courier_personal: llamar también con 'courier' genérico
       const regimenEsEspecificoCourier = regimen.startsWith('courier_')
@@ -187,6 +182,7 @@ export async function POST(request) {
   return NextResponse.json({ operacion: data }, { status: 201 })
   } catch (err) {
     console.error('[operaciones] Unhandled exception:', err?.message)
+    if (reservedFor) await devolverUso(reservedFor, 'operaciones')
     return NextResponse.json({ error: 'Error interno del servidor' }, { status: 500 })
   }
 }

@@ -44,11 +44,11 @@
   --ink-subtle:         #7b7b78;
   --ink-tertiary:       #9c9fa5;
 
-  /* Fonts — all map to Inter (injected via <link> in layout.js) */
-  --font-body:          'Inter', ui-sans-serif, system-ui, sans-serif;
-  --font-display:       'Inter', ui-sans-serif, system-ui, sans-serif;
-  --font-mono:          'JetBrains Mono', ui-monospace, monospace;
-  --font-logo:          'Inter', ui-sans-serif, system-ui, sans-serif;
+  /* Fonts — all map to Inter (self-hosted via next/font in layout.js) */
+  --font-body:          var(--font-inter), 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-display:       var(--font-inter), 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-mono:          var(--font-jetbrains), 'JetBrains Mono', ui-monospace, monospace;
+  --font-logo:          var(--font-inter), 'Inter', ui-sans-serif, system-ui, sans-serif;
 }
 
 html {

@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import { createClient as createServiceClient } from '@supabase/supabase-js'
+import { createServiceClient } from '@/lib/supabase/service'
 import { calcularImportacion } from '@/lib/calculadora/calc-importacion'
 import { estimarLogistica } from '@/lib/calculadora/estimar-logistica'
-import { consumirUso, respuestaLimite } from '@/lib/usage-limiter'
+import { consumirUso, devolverUso, respuestaLimite } from '@/lib/usage-limiter'
 
 export async function POST(request) {
   const supabaseUser = await createClient()
@@ -40,13 +40,8 @@ export async function POST(request) {
   const uso = await consumirUso(supabaseUser, user.id, 'calculadora')
   if (!uso.permitido) return respuestaLimite(uso)
 
-  const serviceClient = createServiceClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL,
-    process.env.SUPABASE_SERVICE_ROLE_KEY,
-    { auth: { persistSession: false, autoRefreshToken: false } }
-  )
-
   try {
+    const serviceClient = createServiceClient()
     const resultado = await calcularImportacion(serviceClient, {
       ncm_code,
       valor_fob,
@@ -78,6 +73,10 @@ export async function POST(request) {
 
     return NextResponse.json({ ok: true, data: { ...resultado, logistica } })
   } catch (err) {
-    return NextResponse.json({ ok: false, error: err.message ?? 'Error de cálculo' }, { status: 400 })
+    // calcularImportacion reports user errors via { error } (handled above as 400);
+    // a throw is an unexpected server-side failure: refund the reserved unit.
+    console.error('[calculadora/importacion] Error:', err?.message)
+    await devolverUso(user.id, 'calculadora')
+    return NextResponse.json({ ok: false, error: 'No pudimos calcular los costos. Probá de nuevo en unos minutos.' }, { status: 500 })
   }
 }

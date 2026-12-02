@@ -31,16 +31,14 @@ function DashIcon() {
 // ────────────────────────────────────────────
 const TABLA_FILAS = [
   { grupo: 'IA Consultiva', feature: 'consulta',    label: 'Consultas IA' },
-  { grupo: 'Herramientas operativas', feature: 'simulador',   label: 'Simulador' },
-  { grupo: 'Herramientas operativas', feature: 'calculadora', label: 'Calculadora' },
-  { grupo: 'Herramientas operativas', feature: 'comparador',  label: 'Comparador' },
-  { grupo: 'Herramientas operativas', feature: 'operaciones', label: 'Operaciones' },
-  { grupo: 'Herramientas operativas', feature: 'nomenclador', label: 'Nomenclador' },
-  { grupo: 'Herramientas operativas', feature: 'catalogo',    label: 'Catálogo' },
-  { grupo: 'Datos de mercado',        feature: 'mercados',    label: 'Mercados' },
+  { grupo: 'Importaciones', feature: 'simulador',   label: 'Informes de importación' },
+  { grupo: 'Importaciones', feature: 'calculadora', label: 'Cálculo de costos' },
+  { grupo: 'Importaciones', feature: 'comparador',  label: 'Comparación de orígenes' },
+  { grupo: 'Importaciones', feature: 'nomenclador', label: 'Clasificación de productos' },
+  { grupo: 'Importaciones', feature: 'operaciones', label: 'Operaciones' },
 ]
 
-const GRUPOS = ['IA Consultiva', 'Herramientas operativas', 'Datos de mercado']
+const GRUPOS = ['IA Consultiva', 'Importaciones']
 
 const EMPRESA_EXTRAS = [
   'Soporte prioritario',
@@ -64,13 +62,12 @@ const FREE_LIMITS_ORIGINALES = {
   comparador:  '1 comparación/mes',
   operaciones: '1 operación/mes',
   nomenclador: '5 búsquedas/mes',
-  catalogo:    '3 productos',
 }
 
 function getLimitLabel(planId, feature) {
   const limit = PLANS[planId]?.limits[feature]
   if (!limit) return null
-  // catalogo usa 'total', el resto usa 'monthly'
+  // el límite de cada feature es mensual
   const value = limit.monthly !== undefined ? limit.monthly : limit.total
   if (value === null) return limit.label
   return limit.label

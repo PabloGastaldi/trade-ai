@@ -1,19 +1,11 @@
 import { NextResponse } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
-import { createClient } from '@supabase/supabase-js'
 import { createClient as createAuthClient } from '@/lib/supabase/server'
-import { consumirUso, respuestaLimite } from '@/lib/usage-limiter'
+import { createServiceClient } from '@/lib/supabase/service'
+import { consumirUso, devolverUso, esErrorDelServidor, respuestaLimite } from '@/lib/usage-limiter'
 
 const MAX_CAMPO = 500
 const CAMPOS_TEXTO = ['producto', 'material', 'uso', 'estado', 'presentacion', 'detalles']
-
-function getServiceClient() {
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL,
-    process.env.SUPABASE_SERVICE_ROLE_KEY,
-    { auth: { persistSession: false } }
-  )
-}
 
 // Fallback: búsqueda textual en la DB cuando la fase 1 no produce resultados
 async function buscarCandidatosDB(supabase, producto, material, uso) {
@@ -50,6 +42,7 @@ async function buscarCandidatosDB(supabase, producto, material, uso) {
 }
 
 export async function POST(request) {
+  let reservedFor = null // user id with a unit reserved; refunded if we fail server-side
   try {
     // Auth required: this endpoint calls the LLM twice per request.
     const authSupabase = await createAuthClient()
@@ -90,8 +83,9 @@ export async function POST(request) {
     // Atomic reserve of one 'nomenclador' unit, before any LLM call (fails closed).
     const uso_ = await consumirUso(authSupabase, user.id, 'nomenclador')
     if (!uso_.permitido) return respuestaLimite(uso_)
+    reservedFor = user.id
 
-    const supabase = getServiceClient()
+    const supabase = createServiceClient()
     const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
     // ── FASE 1: Haiku identifica partidas probables (4 dígitos) ──────────────
@@ -271,6 +265,7 @@ ${listaNCM}`
     return NextResponse.json({ candidatos: candidatosFinales, nota: fase1.nota ?? null })
   } catch (err) {
     console.error('[nomenclador/clasificar] Error:', err)
+    if (reservedFor && esErrorDelServidor(err)) await devolverUso(reservedFor, 'nomenclador')
     return NextResponse.json({ error: 'Error al clasificar el producto' }, { status: 500 })
   }
 }

@@ -10,17 +10,17 @@ const FEATURE_LABELS = {
   comparador:  'comparaciones',
   operaciones: 'operaciones',
   nomenclador: 'búsquedas en el nomenclador',
-  catalogo:    'productos en el catálogo',
 }
 
 /**
  * Banner que se muestra cuando el usuario alcanza el límite de su plan.
  *
- * @param {{ feature: string, limit: number, used: number }} props
+ * `limit`/`used` are optional: when missing, only the generic message is shown.
+ *
+ * @param {{ feature?: string, limit?: number|null, used?: number }} props
  */
 export default function UpgradePrompt({ feature, limit, used }) {
   const featureLabel = FEATURE_LABELS[feature] ?? feature
-  const isTotalLimit = feature === 'catalogo'
 
   return (
     <div className="rounded-lg p-5 bg-primary/5 border border-primary/30">
@@ -31,8 +31,8 @@ export default function UpgradePrompt({ feature, limit, used }) {
             Alcanzaste el límite de tu plan
           </p>
           <p className="font-body text-sm text-on-surface-variant mt-1">
-            {isTotalLimit
-              ? `Tenés ${used} de ${limit} ${featureLabel} en tu plan gratuito.`
+            {limit == null || used == null
+              ? 'Usaste todo lo incluido en tu plan este mes.'
               : `Usaste ${used}/${limit} ${featureLabel} este mes.`
             }
             {' '}Pasate a Pro para acceso ilimitado.

@@ -156,6 +156,55 @@ BEGIN
 END $$;
 
 
+-- ─── 4b. refund_usage (service_role only) ────────────────────
+DO $$
+DECLARE
+  a uuid := (SELECT id FROM smoke_users WHERE label = 'a');
+  b uuid := (SELECT id FROM smoke_users WHERE label = 'b');
+  r jsonb;
+BEGIN
+  -- Users must not be able to refund themselves (that would reset their own quota).
+  PERFORM smoke.as_user(a);
+  BEGIN
+    PERFORM public.refund_usage(a, 'simulador');
+    PERFORM smoke.rec('refund: authenticated cannot call refund_usage', false, 'no error');
+  EXCEPTION WHEN OTHERS THEN
+    PERFORM smoke.rec('refund: authenticated cannot call refund_usage', true, SQLERRM);
+  END;
+  PERFORM smoke.as_anon();
+  BEGIN
+    PERFORM public.refund_usage(a, 'simulador');
+    PERFORM smoke.rec('refund: anon cannot call refund_usage', false, 'no error');
+  EXCEPTION WHEN OTHERS THEN
+    PERFORM smoke.rec('refund: anon cannot call refund_usage', true, SQLERRM);
+  END;
+  PERFORM smoke.as_owner();
+  PERFORM smoke.rec('refund: counter untouched by the denied calls',
+    (SELECT simulador_this_month FROM public.users_profile WHERE id = a) = 1, NULL);
+
+  -- Server side (service_role): decrement, floor at 0, whitelist, other users untouched.
+  PERFORM smoke.as_service();
+  r := public.refund_usage(a, 'simulador');
+  PERFORM smoke.rec('refund: service_role decrements 1 -> 0', (r->>'refunded')::boolean AND (r->>'used')::int = 0, r::text);
+  r := public.refund_usage(a, 'simulador');
+  PERFORM smoke.rec('refund: never goes below 0', (r->>'used')::int = 0, r::text);
+  BEGIN
+    PERFORM public.refund_usage(a, 'plan_type; DROP TABLE x');
+    PERFORM smoke.rec('refund: unknown feature rejected', false, 'no error');
+  EXCEPTION WHEN OTHERS THEN
+    PERFORM smoke.rec('refund: unknown feature rejected', true, SQLERRM);
+  END;
+  PERFORM smoke.as_owner();
+  PERFORM smoke.rec('refund: other counters and users untouched',
+    (SELECT queries_this_month FROM public.users_profile WHERE id = a) = 10
+    AND (SELECT simulador_this_month FROM public.users_profile WHERE id = b) = 0, NULL);
+  PERFORM smoke.rec('refund: only service_role holds EXECUTE',
+    has_function_privilege('service_role', 'public.refund_usage(uuid,text)', 'EXECUTE')
+    AND NOT has_function_privilege('authenticated', 'public.refund_usage(uuid,text)', 'EXECUTE')
+    AND NOT has_function_privilege('anon', 'public.refund_usage(uuid,text)', 'EXECUTE'), NULL);
+END $$;
+
+
 -- ─── 5. users_profile lock (Phase 0) ─────────────────────────
 DO $$
 DECLARE

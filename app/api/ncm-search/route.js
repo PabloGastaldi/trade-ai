@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
-import { createClient } from '@supabase/supabase-js'
+import { createServiceClient } from '@/lib/supabase/service'
 import { createClient as createAuthClient } from '@/lib/supabase/server'
-import { consumirUso, respuestaLimite } from '@/lib/usage-limiter'
+import { consumirUso, devolverUso, respuestaLimite } from '@/lib/usage-limiter'
 
 export async function GET(request) {
   const { searchParams } = new URL(request.url)
@@ -23,10 +23,7 @@ export async function GET(request) {
   if (!uso.permitido) return respuestaLimite(uso)
 
   try {
-    const supabase = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL,
-      process.env.SUPABASE_SERVICE_ROLE_KEY
-    )
+    const supabase = createServiceClient()
 
     const isNum = /^\d/.test(q)
 
@@ -52,6 +49,7 @@ export async function GET(request) {
 
     if (error) {
       console.error('[api/ncm-search] Error:', error)
+      await devolverUso(user.id, 'nomenclador')
       return NextResponse.json({ error: error.message }, { status: 500 })
     }
 
@@ -63,6 +61,7 @@ export async function GET(request) {
     return NextResponse.json(formatted)
   } catch (err) {
     console.error('[api/ncm-search] Exception:', err)
+    await devolverUso(user.id, 'nomenclador')
     return NextResponse.json({ error: 'Internal error' }, { status: 500 })
   }
 }

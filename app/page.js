@@ -13,17 +13,15 @@ const PLANES = [
     destacado: false,
     features: [
       '10 consultas IA/mes',
-      '10 simulaciones/mes',
-      '10 cálculos/mes',
-      '10 productos en catálogo',
-      '10 búsquedas en nomenclador',
+      '10 informes de importación/mes',
+      '10 cálculos de costos/mes',
+      '10 clasificaciones de producto/mes',
     ],
     featuresOriginales: [
       '3 consultas IA/mes',
-      '1 simulación/mes',
-      '1 cálculo/mes',
-      '3 productos en catálogo',
-      '5 búsquedas en nomenclador',
+      '1 informe de importación/mes',
+      '1 cálculo de costos/mes',
+      '5 clasificaciones de producto/mes',
     ],
     cta: 'Empezar gratis',
     href: '/registro',
@@ -37,11 +35,10 @@ const PLANES = [
     destacado: true,
     features: [
       '100 consultas IA/mes',
-      'Simulador ilimitado',
-      'Calculadora ilimitada',
-      'Comparador ilimitado',
-      'Catálogo ilimitado',
-      'Nomenclador ilimitado',
+      'Informes de importación ilimitados',
+      'Cálculo de costos ilimitado',
+      'Comparación de orígenes ilimitada',
+      'Clasificación de productos ilimitada',
       'Operaciones ilimitadas',
     ],
     cta: 'Empezar con Pro',
@@ -289,7 +286,7 @@ export default function LandingPage() {
                 {/* Mockup */}
                 <div className="bg-surface rounded-md p-5 border border-hairline-soft max-w-md">
                   <p className="font-body text-sm text-on-surface-variant italic">
-                    "Notebook 14 pulgadas con SSD, desde China"
+                    &ldquo;Notebook 14 pulgadas con SSD, desde China&rdquo;
                   </p>
                   <p className="font-body text-sm text-on-surface mt-3">
                     NCM 8471.30.12. Costo puesto en Argentina: USD 1.213. Necesitás factura comercial y certificado de origen.
@@ -315,7 +312,7 @@ export default function LandingPage() {
 
                 <div className="bg-surface rounded-md p-4 border border-hairline-soft">
                   <p className="font-body text-xs text-on-surface-variant">
-                    "¿Necesito habilitación SENASA para esto?"
+                    &ldquo;¿Necesito habilitación SENASA para esto?&rdquo;
                   </p>
                   <p className="font-mono text-[10px] text-primary mt-2">Respuesta con fuentes oficiales</p>
                 </div>
@@ -329,11 +326,11 @@ export default function LandingPage() {
                   Datos oficiales
                 </span>
                 <h3 className="font-body text-xl font-medium tracking-[-0.2px] text-on-surface mb-2">
-                  33.000+ posiciones NCM
+                  10.400+ posiciones NCM
                 </h3>
                 <p className="font-body text-sm text-on-surface-variant leading-relaxed flex-1">
-                  Aranceles, preferencias arancelarias y barreras no arancelarias, actualizados
-                  desde fuentes oficiales argentinas y de UNCTAD.
+                  Aranceles y barreras no arancelarias basados en la nomenclatura NCM y en datos
+                  de UNCTAD. Verificá siempre la vigencia con un despachante.
                 </p>
 
                 <div className="flex items-center gap-4 font-mono text-sm mt-6">
@@ -389,13 +386,14 @@ export default function LandingPage() {
             <FadeSection delay={250}>
               <div className="relative h-full p-8 rounded-lg bg-surface-1 border border-hairline overflow-hidden">
                 <span className="font-body text-sm font-medium text-on-surface-variant mb-4 block">
-                  Herramientas avanzadas
+                  Costos y orígenes
                 </span>
                 <h3 className="font-body text-xl font-medium tracking-[-0.2px] text-on-surface mb-2">
-                  Nomenclador, calculadora y comparador
+                  Desglose de costos y comparación de orígenes
                 </h3>
                 <p className="font-body text-sm text-on-surface-variant leading-relaxed">
-                  Accesibles cuando necesitás más control sobre la clasificación o el cálculo.
+                  Cada informe incluye el detalle de impuestos y tasas, y te muestra cómo cambia el
+                  costo si traés el producto desde otros países.
                 </p>
                 {/* Watermark */}
                 <span className="absolute bottom-4 right-5 font-mono text-3xl text-hairline select-none pointer-events-none">
@@ -413,8 +411,8 @@ export default function LandingPage() {
         <div className="max-w-4xl mx-auto">
           <div className="flex flex-col sm:flex-row items-center justify-between gap-8">
             {[
-              { num: '33.000+', label: 'Posiciones NCM' },
-              { num: '52.500+', label: 'Preferencias arancelarias' },
+              { num: '10.400+', label: 'Posiciones NCM' },
+              { num: 'UNCTAD', label: 'Barreras no arancelarias' },
               { num: 'MERCOSUR · ACE', label: 'Acuerdos cubiertos' },
               { num: 'Oficiales', label: 'Datos actualizados' },
             ].map((stat, i) => (

@@ -1,16 +1,9 @@
 import { NextResponse } from 'next/server'
 import { createClient as createAuthClient } from '@/lib/supabase/server'
-import { createClient } from '@supabase/supabase-js'
 import { normalizarCodigoNCM } from '@/lib/ncm-lookup'
-import { consumirUso, respuestaLimite } from '@/lib/usage-limiter'
+import { createServiceClient } from '@/lib/supabase/service'
+import { consumirUso, devolverUso, respuestaLimite } from '@/lib/usage-limiter'
 import { resumenNTMCompleto } from '@/lib/ntm-extended-lookup'
-
-function getServiceClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY
-  if (!url || !key) throw new Error('Faltan variables de entorno de Supabase')
-  return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } })
-}
 
 const REGIMENES_VALIDOS = ['general', 'courier', 'puerta_a_puerta', 'muestras', 'equipaje']
 
@@ -49,7 +42,18 @@ export async function POST(request) {
   const uso = await consumirUso(authSupabase, user.id, 'simulador')
   if (!uso.permitido) return respuestaLimite(uso)
 
-  const supabase = getServiceClient()
+  // Server-side failures after the reservation give the unit back.
+  try {
+    return await generarInforme({ codigo_ncm, pais_iso3, regimen })
+  } catch (err) {
+    console.error('[simulador] Error:', err?.message)
+    await devolverUso(user.id, 'simulador')
+    return NextResponse.json({ error: 'No pudimos generar el informe. Probá de nuevo en unos minutos.' }, { status: 500 })
+  }
+}
+
+async function generarInforme({ codigo_ncm, pais_iso3, regimen }) {
+  const supabase = createServiceClient()
 
   // PASO 1: Resolver ISO3 → nombre en español (requerido para queries de acuerdos)
   const { data: countryRow, error: countryError } = await supabase
@@ -58,6 +62,7 @@ export async function POST(request) {
     .eq('iso3', pais_iso3.toUpperCase())
     .single()
 
+  if (countryError && countryError.code !== 'PGRST116') throw countryError
   if (countryError || !countryRow) {
     return NextResponse.json({ error: `País no encontrado: ${pais_iso3}` }, { status: 400 })
   }
@@ -138,6 +143,7 @@ export async function POST(request) {
     supabase.from('acuerdos_importacion').select('id').limit(1),
   ])
 
+  if (ncmResult.error && ncmResult.error.code !== 'PGRST116') throw ncmResult.error
   if (ncmResult.error || !ncmResult.data) {
     return NextResponse.json({ error: `NCM no encontrado: ${codigo_ncm}` }, { status: 404 })
   }
